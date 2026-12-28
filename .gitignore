@@ -16,3 +16,4 @@ local.properties
 *.iml
 *.pyc
 .DS_Store
+limaboot-check-*.json

@@ -57,6 +57,12 @@ To disable the service, run `systemctl --user disable --now limaboot.service` an
 
 ## Windows 11
 
+### Check Windows while Fedora is offline
+
+On a dual-boot PC, a session hosted on Fedora stops during a Windows boot. Keep a copy of the [offline instructions](../agent/START-HERE.txt) and [Windows check](../agent/check-windows.cmd) on your phone or download the repository on Windows. Extract the files and run `check-windows.cmd` as your normal user. It only writes a timestamped JSON report next to the script. Transfer the report back by phone. Do not transfer pairing credentials.
+
+The check uses Windows PowerShell. It reports local prerequisites and possible conflicts without testing a stream or changing settings. The PowerShell payload can be tested with `pwsh -NoProfile -File agent/test-windows-check.ps1` using simulated Tailscale and Python output. A live Windows run is still required to verify the batch wrapper and the actual machine.
+
 ### Install at sign-in
 
 The [Windows installer](../agent/windows.ps1) requires PowerShell, Python 3.10+ with the py launcher, and a signed-in Tailscale client. Run it from the project root as the Windows desktop user. Use a private terminal for pairing.

@@ -1,0 +1,27 @@
+limaboot | Windows 11 check
+
+Fedora can stay off during this check. No chat connection is needed.
+
+1. Copy the ZIP to a writable folder on Windows and extract all files.
+   If you downloaded the repository, open the agent folder.
+2. Sign in normally. Run check-windows.cmd as your regular desktop user.
+   No administrator prompt is expected. Do not disable security protections.
+3. Copy the new limaboot-check-*.json file next to the script back to the
+   Downloads folder on your phone. A photo of the results also works.
+4. Return to Fedora when convenient and resume the original conversation.
+   Keep the report on the phone until reviewed.
+
+The check lists Python versions using the py launcher, inspects local TCP
+listeners, checks the Tailscale client and Serve configuration, and looks
+for an existing setup folder. Only a timestamp and summary fields are saved.
+Nothing is installed, paired, uploaded, rebooted or switched. The report
+does not include hostnames, account names, IP addresses, keys or device IDs.
+
+An unknown value means the check could not decide. A listener on port 47989
+does not prove streaming works. An existing folder or port conflict needs
+review before installation. Leave existing services and firewall rules alone.
+
+Optional, after review
+The Windows installer (windows.ps1) and service (limaboot.py) are included
+for later use. They are not run by the check. Never share the pairing key.
+See https://github.com/limaenz/limaboot/blob/main/docs/agents.md

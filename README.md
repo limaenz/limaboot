@@ -15,6 +15,8 @@ An Android remote for a Windows 11 and Fedora dual-boot PC. Check which system i
 3. In **Connections**, enter the PC name paired with [Nightjar](https://github.com/RamazanKara/nightjar) to open its Desktop session. Leave it blank to open the library.
 4. Add the [optional services](docs/agents.md) to monitor the PC, request a restart or shutdown, and display plug readings. The Android client uses private HTTPS through Tailscale.
 
+For a dual-boot setup, start with the [offline Windows check](docs/agents.md#check-windows-while-fedora-is-offline). It works while the Fedora service is down.
+
 ## How it works
 
 - **Windows 11** is the default in GRUB. The app can wait for the Windows service and the local Rubylight port before launching Nightjar. Nightjar handles the connection and streaming.

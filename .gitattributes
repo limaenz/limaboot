@@ -1,2 +1,3 @@
 android/gradlew.bat text eol=crlf
 android/gradlew text eol=lf
+agent/check-windows.cmd text eol=crlf
