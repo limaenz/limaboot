@@ -19,9 +19,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import java.time.OffsetDateTime
-import java.time.ZoneId
+import android.os.SystemClock
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.delay
 import java.time.format.DateTimeFormatter
+import java.util.Locale
+import java.time.ZoneId
 
 fun Modifier.glass() = clip(RoundedCornerShape(22.dp))
     .background(Brush.linearGradient(listOf(Color.White.copy(alpha = .095f), Color.White.copy(alpha = .043f))))
@@ -54,10 +57,11 @@ private fun Shortcut(icon: Symbol, title: String, detail: String, enabled: Boole
 }
 
 @Composable
-fun Section(title: String) {
+fun Section(title: String, detail: String? = null) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         Text(title, fontSize = 11.sp, letterSpacing = 2.sp, color = ash, fontWeight = FontWeight.Medium)
         HorizontalDivider(Modifier.weight(1f))
+        if (detail != null) Text(detail, fontSize = 12.sp, color = ash)
     }
 }
 
@@ -106,6 +110,13 @@ fun Dashboard(panel: Panel, pads: Int, settings: () -> Unit, play: () -> Unit, s
     }
     panel.confirmation?.let { item ->
         val dismiss = { panel.confirmation = null }
+        LaunchedEffect(item) {
+            delay((item.createdAt + 30_000L - SystemClock.elapsedRealtime()).coerceAtLeast(0L))
+            if (panel.confirmation === item) {
+                dismiss()
+                panel.notice = "Confirmation expired."
+            }
+        }
         AlertDialog(onDismissRequest = dismiss, title = { Text(item.title) }, text = { Text(item.detail) },
             confirmButton = { Button({ panel.confirm(item) }) { Text("Confirm") } },
             dismissButton = { TextButton(dismiss) { Text("Cancel") } })
@@ -189,18 +200,16 @@ private fun Actions(panel: Panel, pads: Int, play: () -> Unit, smartLife: () -> 
             }
         }
         state.telemetry?.let { hub ->
-            Section("SMART PLUGS")
+            val zone = ZoneId.systemDefault()
+            val checked = state.checkedAt.atZone(zone).format(DateTimeFormatter.ofPattern("h:mm:ss a", Locale.US))
+            Section("SMART PLUGS", "Checked $checked")
             hub.plugs.forEach { (room, plug) ->
                 val name = if (room == "living_room") "Living room" else "Office"
                 val relay = when (plug.relay) { "on" -> "On"; "off" -> "Off"; else -> "Unavailable" }
-                val time = runCatching {
-                    OffsetDateTime.parse(plug.updated).atZoneSameInstant(ZoneId.systemDefault())
-                        .format(DateTimeFormatter.ofPattern("MMM d, h:mm a", java.util.Locale.US))
-                }.getOrDefault("no timestamp")
                 Row(Modifier.fillMaxWidth().glass().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("$name · $relay", fontWeight = FontWeight.Medium)
-                        Text((plug.watts?.let { "$it W" } ?: "No reading") + " · " + time, color = ash, fontSize = 13.sp)
+                        Text(plug.reading(state.checkedAt, zone), color = ash, fontSize = 13.sp)
                     }
                     if (state.canStart) Button({
                         panel.confirmation = Confirmation(hub, "power_on", "Power on in the $name?",

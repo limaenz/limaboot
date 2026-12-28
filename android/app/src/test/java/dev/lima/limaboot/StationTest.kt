@@ -1,5 +1,7 @@
 package dev.lima.limaboot
 
+import java.time.Instant
+import java.time.ZoneOffset
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
@@ -15,7 +17,7 @@ class StationTest {
     private val fedora = Host(Role.FEDORA, "1", setOf("switch"), false, emptyMap())
     private val windows = fedora.copy(role = Role.WINDOWS)
     private fun hub(relay: String): Host = parseHost(Role.PLUGS, JSONObject("""
-        {"role":"plugs","instance":"abc","actions":["power_on"],"plugs":{
+        {"role":"plugs","instance":"abc","challenge":"0123456789abcdef0123456789abcdef","actions":["power_on"],"plugs":{
           "living_room":{"relay":"off","watts":"0.0","updated":"2026-12-28T18:36:03Z"},
           "office":{"relay":"$relay","watts":"125.3","updated":"2026-12-28T18:44:00Z"}
         }}
@@ -48,5 +50,49 @@ class StationTest {
     @Test(expected = IllegalArgumentException::class)
     fun mismatchedHostIsRejected() {
         parseHost(Role.FEDORA, JSONObject("""{"role":"windows"}"""))
+    }
+
+    @Test fun confirmationExpiresEvenAfterSleep() {
+        val request = Confirmation(fedora, "switch", "Switch", "", "", 300L)
+        assertTrue(request.current(30_299L))
+        assertFalse(request.current(30_300L))
+        assertFalse(request.current(299L))
+    }
+
+    @Test fun onlyTheFreshTargetCanReceiveAnAction() {
+        val fresh = fedora.copy(challenge = "1".repeat(32))
+        fun check(vararg hosts: Host) = Snapshot(hosts.toList()).verifiedTarget(fedora, "switch", "")
+        assertSame(fresh, check(fresh))
+        assertNull(check(fedora))
+        assertNull(check(fresh, windows))
+        assertNull(check(fresh.copy(instance = "new")))
+        assertNull(check(fresh.copy(actions = emptySet())))
+        assertNull(check(fresh.copy(role = Role.WINDOWS)))
+        assertNull(check())
+    }
+
+    @Test fun powerOnChecksTheRoomAndBothRelaysAgain() {
+        val start = hub("off")
+        fun target(state: Host, room: String) = Snapshot(listOf(state)).verifiedTarget(start, "power_on", room)
+        assertSame(start, target(start, "living_room"))
+        assertNull(target(start, "garage"))
+        assertNull(target(hub("on"), "living_room"))
+        assertNull(target(hub("unavailable"), "office"))
+    }
+
+    @Test fun oldServiceShowsStatusWithoutControls() {
+        val host = parseHost(Role.FEDORA, JSONObject("""{"role":"fedora","instance":"1","actions":["shutdown"]}"""))
+        assertTrue(host.actions.isEmpty())
+        assertTrue(host.needsUpdate)
+    }
+
+    @Test fun distinguishOldReportsFromFreshPower() {
+        val now = Instant.parse("2026-12-28T19:40:00Z")
+        fun display(seconds: Long) = Plug("off", 0.0, now.minusSeconds(seconds).toString()).reading(now, ZoneOffset.UTC)
+        assertEquals("0.0 W · Dec 28, 7:35 PM", display(299))
+        assertTrue(display(300).startsWith("Last report: "))
+        assertEquals("Check device clocks", display(-61))
+        assertEquals("No report time", Plug("off", 0.0, "").reading(now, ZoneOffset.UTC))
+        assertEquals("No reading", Plug("on", Double.NaN, "").reading(now, ZoneOffset.UTC))
     }
 }

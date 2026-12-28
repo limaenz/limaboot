@@ -24,7 +24,10 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-data class Confirmation(val host: Host, val action: String, val title: String, val detail: String, val room: String)
+data class Confirmation(val host: Host, val action: String, val title: String, val detail: String, val room: String,
+    val createdAt: Long = SystemClock.elapsedRealtime()) {
+    fun current(now: Long) = now - createdAt in 0L until 30_000L
+}
 
 class Panel(application: Application) : AndroidViewModel(application) {
     private val vault = Vault(application)
@@ -45,11 +48,29 @@ class Panel(application: Application) : AndroidViewModel(application) {
         private set
     var launchDesktop by mutableStateOf(false)
         private set
+    var confirmation by mutableStateOf<Confirmation?>(null)
     private var desktopDeadline = 0L
     private var monitor: Job? = null
-    var confirmation by mutableStateOf<Confirmation?>(null)
+    private var backgroundRead: Job? = null
+    private var session = 0L
+
+    fun leaveDashboard() {
+        backgroundRead?.cancel()
+        confirmation = null
+        session++
+    }
+
+    fun refreshLive() {
+        if (config.isEmpty() || busy || waiting || confirmation != null || backgroundRead?.isActive == true) return
+        backgroundRead = viewModelScope.launch {
+            val result = Station.read(config)
+            if (confirmation == null) state = result
+        }
+    }
 
     fun save(values: Map<Role, Access>, host: String): Boolean {
+        if (busy || waiting) return false
+        leaveDashboard()
         if (runCatching { vault.save(values) }.isFailure) return false
         hostName = host.trim()
         preferences.edit { putString("nightjar", hostName) }
@@ -60,7 +81,8 @@ class Panel(application: Application) : AndroidViewModel(application) {
     }
 
     fun refresh() {
-        if (busy || waiting) return
+        if (busy || waiting || confirmation != null) return
+        backgroundRead?.cancel()
         busy = true
         viewModelScope.launch {
             try {
@@ -73,16 +95,22 @@ class Panel(application: Application) : AndroidViewModel(application) {
     }
 
     fun confirm(item: Confirmation) {
+        if (confirmation !== item) return
         confirmation = null
+        val startSession = session
         if (busy || waiting) return
+        backgroundRead?.cancel()
         busy = true
         viewModelScope.launch {
             try {
                 val fresh = Station.read(config)
                 state = fresh
-                val target = if (item.action == "power_on" && fresh.canStart) fresh.hub else fresh.pc
-                if (target?.role != item.host.role || target.instance != item.host.instance ||
-                    item.action !in target.actions) {
+                if (session != startSession || !item.current(SystemClock.elapsedRealtime())) {
+                    notice = "Confirmation expired. Check the status and try again."
+                    return@launch
+                }
+                val target = fresh.verifiedTarget(item.host, item.action, item.room)
+                if (target == null) {
                     notice = "Status changed. Check your PC."
                     return@launch
                 }
@@ -116,6 +144,7 @@ class Panel(application: Application) : AndroidViewModel(application) {
             if (!waiting) notice = "Connect a PC to monitor startup."
             return
         }
+        backgroundRead?.cancel()
         waiting = true
         launchDesktop = false
         notice = if (playWhenReady) "Waiting for Windows and Rubylight…" else "Waiting for startup…"
@@ -182,6 +211,7 @@ class MainActivity : ComponentActivity(), InputManager.InputDeviceListener {
 
     override fun onPause() {
         foreground = false
+        panel.leaveDashboard()
         inputs.unregisterInputDeviceListener(this)
         super.onPause()
     }
@@ -211,6 +241,14 @@ class MainActivity : ComponentActivity(), InputManager.InputDeviceListener {
             MaterialTheme(colorScheme = stationColors) {
                 Surface(color = stationColors.background, modifier = Modifier.fillMaxSize()) {
                     var settings by remember { mutableStateOf(false) }
+                    LaunchedEffect(foreground, settings) {
+                        if (foreground && !settings) {
+                            while (true) {
+                                delay(15_000)
+                                panel.refreshLive()
+                            }
+                        }
+                    }
                     LaunchedEffect(foreground, panel.launchDesktop) {
                         if (foreground && panel.launchDesktop && panel.consumeDesktop()) {
                             play()
@@ -223,7 +261,7 @@ class MainActivity : ComponentActivity(), InputManager.InputDeviceListener {
                     }
                     BackHandler(settings, close)
                     if (settings) Connections(panel, close)
-                    else Dashboard(panel, pads, { settings = true }, ::play) {
+                    else Dashboard(panel, pads, { panel.leaveDashboard(); settings = true }, ::play) {
                         openApp("com.tuya.smartlife", "com.tuya.smart")
                     }
                 }

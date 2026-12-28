@@ -1,6 +1,11 @@
 package dev.lima.limaboot
 
 import java.io.IOException
+import java.time.Instant
+import java.time.OffsetDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -20,6 +25,8 @@ enum class Role(val id: String, val title: String) {
 }
 
 data class Access(val url: String = "", val key: String = "") {
+    override fun toString() = "Access(configured=${url.isNotEmpty()})"
+
     fun valid(): Boolean {
         if (url.isEmpty()) return key.isEmpty()
         val parsed = url.toHttpUrlOrNull() ?: return false
@@ -29,20 +36,45 @@ data class Access(val url: String = "", val key: String = "") {
     }
 }
 
-data class Plug(val relay: String, val watts: Double?, val updated: String)
+data class Plug(val relay: String, val watts: Double?, val updated: String) {
+    fun reading(now: Instant, zone: ZoneId): String {
+        val value = watts?.takeIf { it.isFinite() && it >= 0 } ?: return "No reading"
+        val time = runCatching { OffsetDateTime.parse(updated).toInstant() }.getOrNull()
+            ?: return "No report time"
+        if (time > now.plusSeconds(60)) return "Check device clocks"
+        val stamp = time.atZone(zone).format(DateTimeFormatter.ofPattern("MMM d, h:mm a", Locale.US))
+        val label = if (time <= now.minusSeconds(300)) "Last report: " else ""
+        return "$label$value W · $stamp"
+    }
+}
 data class Host(
     val role: Role,
     val instance: String,
     val actions: Set<String>,
     val streamPort: Boolean,
-    val plugs: Map<String, Plug>
+    val plugs: Map<String, Plug>,
+    val challenge: String? = null,
+    val needsUpdate: Boolean = false
 )
-data class Snapshot(val hosts: List<Host> = emptyList(), val errors: List<String> = emptyList()) {
+data class Snapshot(val hosts: List<Host> = emptyList(), val errors: List<String> = emptyList(),
+                    val checkedAt: Instant = Instant.now()) {
     private val computers = hosts.filter { it.role != Role.PLUGS }
     val pc = computers.singleOrNull()
     val conflict = computers.size > 1
     val hub = hosts.find { it.role == Role.PLUGS }
     val telemetry = hub ?: pc?.takeIf { it.plugs.isNotEmpty() }
+    fun verifiedTarget(original: Host, action: String, room: String): Host? {
+        val target = when (action) {
+            "power_on" -> hub?.takeIf { canStart && room in it.plugs }
+            "switch", "shutdown" -> pc
+            else -> null
+        }
+        return target?.takeIf {
+            it.role == original.role && it.instance == original.instance &&
+                action in original.actions && action in it.actions && it.challenge != null
+        }
+    }
+
     val canStart = computers.isEmpty() && hub != null && "power_on" in hub.actions &&
         hub.plugs.size == 2 && hub.plugs.values.all { it.relay == "off" }
 }
@@ -56,8 +88,9 @@ fun parseHost(role: Role, raw: JSONObject): Host {
             Plug(plug.getString("relay"), plug.optString("watts").toDoubleOrNull(), plug.getString("updated"))
         }
     } else emptyMap()
-    return Host(role, raw.getString("instance"), (0 until actions.length()).map { actions.getString(it) }.toSet(),
-        raw.optBoolean("streamPort"), plugs)
+    val token = raw.optString("challenge").takeIf { it.matches(Regex("[a-f0-9]{32}")) }
+    val allowed = if (token != null) (0 until actions.length()).map { actions.getString(it) }.toSet() else emptySet()
+    return Host(role, raw.getString("instance"), allowed, raw.optBoolean("streamPort"), plugs, token, token == null && actions.length() > 0)
 }
 
 object Station {
@@ -90,12 +123,14 @@ object Station {
             }
             role.title + " · " + reason
         }
-        Snapshot(results.values.mapNotNull { it.getOrNull() }, errors)
+        val hosts = results.values.mapNotNull { it.getOrNull() }
+        Snapshot(hosts, errors + hosts.filter { it.needsUpdate }.map { it.role.title + " · Update service for controls" })
     }
 
     suspend fun send(access: Access, host: Host, action: String, room: String) = withContext(Dispatchers.IO) {
         require(action in host.actions)
         val body = JSONObject().put("instance", host.instance).put("action", action)
+            .put("challenge", requireNotNull(host.challenge))
         if (action == "power_on") body.put("room", room)
         check(request(access, body).getBoolean("accepted"))
     }

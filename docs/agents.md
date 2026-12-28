@@ -4,6 +4,23 @@ Each service listens on loopback. Use [Tailscale Serve](https://tailscale.com/do
 
 Generate a different key for every service with `python3 -c 'import secrets; print(secrets.token_hex(32))'`. Store it privately. Power commands require a matching Tailscale login and a service key. Tagged clients lack the user identity header. Test from the intended phone first.
 
+## Upgrading from 0.3
+
+Version 0.4 pairs each command with a fresh, single-use challenge. Older apps cannot send actions to the new service. Older services remain visible in the new app with power controls disabled.
+
+On Fedora, run these commands from the project root to replace only the service code. Keep the existing environment file, keys, and Tailscale settings.
+
+```sh
+install -m 600 agent/limaboot.py ~/.local/lib/limaboot/limaboot.py.new
+mv ~/.local/lib/limaboot/limaboot.py.new ~/.local/lib/limaboot/limaboot.py
+systemctl --user restart limaboot.service
+systemctl --user is-active limaboot.service
+```
+
+Install the Android update with the same application ID and signing key. Verify the system name and plug readings before using a power action. For a read-only check, open the confirmation dialog and cancel it.
+
+The phone discards a pending confirmation after 30 seconds or when the dashboard loses focus. After confirmation, it reads status again and checks the system, service instance, allowed action, and, for a cold start, the room and both relays. The service accepts the new challenge for 20 seconds. Starting a command invalidates all outstanding challenges, even if the command later times out. If the result is uncertain, check the computer before trying again.
+
 ## Fedora
 
 Run from the repository root as your desktop user. Create the environment file only once.

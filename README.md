@@ -22,6 +22,10 @@ An Android remote for a Windows 11 and Fedora dual-boot PC. Check which system i
 - **Power** stays separate from system shutdown. The service cannot turn a plug off. An unreachable PC might still be running.
 - **Tuya** readings come from Home Assistant. When Home Assistant runs on the same computer, the readings are only available while that system is running. Use Smart Life directly for a cold start.
 
+The dashboard checks configured services every 15 seconds while it is open and idle. **Checked** shows when the phone completed its check. Each watt reading carries the Home Assistant timestamp. **Last report** flags values at least five minutes old. An unchanged reading can be older even if the plug is online.
+
+Power confirmations expire after 30 seconds or when the app leaves the foreground. Update the Android app and the [service](docs/agents.md#upgrading-from-03) together to enable controls.
+
 The OLED interface uses the [Vantablack palette](https://omarchytheme.com/themes/vantablack/), translucent panels, and a waveform drawn in Jetpack Compose. The layout adapts to window size and uses independent scrolling in wide windows.
 
 ## Build and test
@@ -37,7 +41,7 @@ The debug APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`.
 
 ## Project status
 
-Experimental version 0.3.0. Portrait and landscape were checked on a Galaxy S25 FE. Fedora status and both Tuya relay states were verified on the phone. Live dual-boot transitions, a full Windows stream, and external controllers on DeX still need hardware verification.
+Experimental version 0.4.0. Portrait and landscape were checked on a Galaxy S25 FE. Fedora status and both Tuya relay states were verified on the phone. Live dual-boot transitions, a full Windows stream, and external controllers on DeX still need hardware verification.
 
 ## Contributing
 

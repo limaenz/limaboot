@@ -1,4 +1,5 @@
 """Loopback-only service for Tailscale Serve."""
+from collections import deque
 import hmac
 import json
 import os
@@ -80,6 +81,9 @@ def telemetry(path):
         return None
 
 
+CHALLENGE_TTL = 20
+
+
 class Station:
     def __init__(self, role, commands, plugs=None):
         self.role = role
@@ -87,6 +91,7 @@ class Station:
         self.plugs = plugs
         self.instance = secrets.token_hex(16)
         self.blocked_until = 0
+        self.challenges = deque(maxlen=32)
 
     def status(self):
         result = {"role": self.role, "instance": self.instance, "actions": list(self.commands)}
@@ -103,24 +108,34 @@ class Station:
                     result["streamPort"] = True
             except OSError:
                 result["streamPort"] = False
-        if time.monotonic() < self.blocked_until:
+        now = time.monotonic()
+        if now < self.blocked_until:
             result["actions"] = []
+        if result["actions"]:
+            result["challenge"] = secrets.token_hex(16)
+            self.challenges.append((result["challenge"], now + CHALLENGE_TTL))
         return result
 
     def execute(self, body):
         if body.get("instance") != self.instance or time.monotonic() < self.blocked_until:
             raise ValueError
+        # The single-threaded HTTPServer serializes validation and consumption.
+        now = time.monotonic()
+        if not any(body.get("challenge") == token and now < expiry for token, expiry in self.challenges):
+            raise ValueError
         action = body["action"]
+        if action not in self.commands and not (action == "power_on" and self.plugs):
+            raise ValueError
+        # Even a failed or timed-out command might have had side effects.
+        self.challenges.clear()
+        self.instance = secrets.token_hex(16)
         if action == "power_on" and self.plugs:
             self.blocked_until = time.monotonic() + 10
             self.plugs.power_on(body["room"])
-        elif action in self.commands:
+        else:
             self.blocked_until = time.monotonic() + 120
             subprocess.run(self.commands[action], check=True, timeout=20, stdin=subprocess.DEVNULL,
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        else:
-            raise ValueError
-        self.instance = secrets.token_hex(16)
         return {"accepted": True}
 
 
@@ -137,8 +152,9 @@ class Api(BaseHTTPRequestHandler):
     def handle_request(self):
         login = self.server.login
         identity = self.headers.get_all("Tailscale-User-Login", [])
-        if ((login and identity != [login]) or
-                not hmac.compare_digest(self.headers.get("Authorization", "").encode(), self.server.authorization)):
+        auth = self.headers.get_all("Authorization", [])
+        if ((login and identity != [login]) or len(auth) != 1 or
+                not hmac.compare_digest(auth[0].encode(), self.server.authorization)):
             self.reply(401, {})
             return
         try:
@@ -146,7 +162,10 @@ class Api(BaseHTTPRequestHandler):
                 self.reply(200, self.server.station.status())
                 return
             if self.command == "POST" and self.path == "/action":
-                size = int(self.headers.get("Content-Length", "0"))
+                lengths = self.headers.get_all("Content-Length", [])
+                if len(lengths) != 1 or "Transfer-Encoding" in self.headers:
+                    raise ValueError
+                size = int(lengths[0])
                 if not 0 < size <= 512 or self.headers.get_content_type() != "application/json":
                     raise ValueError
                 body = json.loads(self.rfile.read(size))
