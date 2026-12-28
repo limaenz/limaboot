@@ -21,7 +21,7 @@ For a dual-boot setup, start with the [offline Windows check](docs/agents.md#che
 
 1. In Smart Life, create a manual Tap-to-Run scene for each room. Choose one plug and set **Switch 1** to **ON**. Use distinct names. Avoid OFF, reverse, toggle, and timers.
 2. In limaboot, open **Tap-to-Run → Add scene widget**. Allow this widget when Android asks. Permanent permission is unnecessary. Give Smart Life a moment to populate the list.
-3. Check the room before tapping a scene. Smart Life executes it immediately. If the widget is unavailable, use **Open Smart Life**. Removing the widget leaves your scenes intact.
+3. Check the room before tapping a scene. Smart Life executes it immediately. If the widget is unavailable, open Smart Life directly. Removing the widget leaves your scenes intact.
 
 The [Android widget host](https://developer.android.com/develop/ui/views/appwidgets/host) displays the provider's own controls. Smart Life handles authentication, styling, scene selection, and execution. The widget may show other scenes from your account. It does not use the limaboot service or its confirmation dialog. Review your scenes in Smart Life before using them.
 
@@ -40,7 +40,11 @@ An optional Smart Life automation can send a **Message Center** alert when power
 - **Power** stays separate from system shutdown. The service cannot turn a plug off. An unreachable PC might still be running.
 - **Tuya** readings come from Home Assistant. When Home Assistant runs on the same computer, the readings are only available while that system is running. Tap-to-Run works independently of those readings.
 
-The optional [energy monitor](docs/agents.md#energy-history) records watts, energy in kWh, voltage and current. The phone displays power and the meter value with separate timestamps.
+### Energy across boots
+
+Use **Energy in Smart Life** to launch Smart Life. Tap the room’s plug name, then **Electric**. On supported metering plugs this shows current power (W), today’s energy (kWh), and usage history even while Windows is running or the PC is off. Keep the plug powered and connected. The shortcut does not switch the relay.
+
+The optional [Fedora energy monitor](docs/agents.md#energy-history) records power, energy, voltage, and current. The **Home Assistant** value in limaboot is a sensor counter with its own timestamp, not today's total. Its seven-day CSV has gaps while Fedora is offline. Do not add that counter to the daily value in Smart Life.
 
 The dashboard checks configured services every 15 seconds while it is open and idle. **Checked** shows when the phone completed its check. Each watt reading carries the Home Assistant timestamp. **Last report** flags values at least five minutes old. An unchanged reading can be older even if the plug is online.
 
@@ -61,7 +65,7 @@ The debug APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`.
 
 ## Project status
 
-Experimental version 0.7.0. Portrait and landscape were checked on a Galaxy S25 FE. Fedora status and both Tuya relay states were verified on the phone. A Smart Life scene turned on an unloaded test plug from inside limaboot. A cold start with the PC connected, live dual-boot transitions, a full Windows stream, and external controllers on DeX still need hardware verification.
+Experimental version 0.7.1. Portrait and landscape were checked on a Galaxy S25 FE. Fedora status and both Tuya relay states were verified on the phone. A Smart Life scene turned on an unloaded test plug from inside limaboot. A cold start with the PC connected, live dual-boot transitions, a full Windows stream, and external controllers on DeX still need hardware verification.
 
 ## Contributing
 

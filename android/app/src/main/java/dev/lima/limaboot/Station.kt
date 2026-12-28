@@ -43,7 +43,7 @@ data class Plug(val relay: String, val watts: Double?, val updated: String,
         val time = runCatching { OffsetDateTime.parse(energyUpdated).toInstant() }.getOrNull() ?: return null
         if (time > now.plusSeconds(60)) return null
         val stamp = time.atZone(zone).format(DateTimeFormatter.ofPattern("MMM d, h:mm a", Locale.US))
-        return String.format(Locale.US, "Meter: %.3f kWh · %s", value, stamp)
+        return String.format(Locale.US, "Home Assistant · %.3f kWh · %s", value, stamp)
     }
 
     fun reading(now: Instant, zone: ZoneId): String {
