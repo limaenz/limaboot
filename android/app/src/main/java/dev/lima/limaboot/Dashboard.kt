@@ -226,6 +226,7 @@ private fun Actions(panel: Panel, pads: Int, play: () -> Unit, scenes: () -> Uni
                     Column(Modifier.weight(1f)) {
                         Text("$name · $relay", fontWeight = FontWeight.Medium)
                         Text(plug.reading(state.checkedAt, zone), color = ash, fontSize = 13.sp)
+                        plug.energyReading(state.checkedAt, zone)?.let { Text(it, color = ash, fontSize = 13.sp) }
                     }
                     if (state.canStart) Button({
                         panel.confirmation = Confirmation(hub, "power_on", "Power on in the $name?",

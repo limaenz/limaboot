@@ -115,6 +115,20 @@ limaboot:
 
 Restart Home Assistant. Keep the configuration directory private. The component writes only relay state, watts and the reported update time to `limaboot.json` every 15 seconds. Set `LIMABOOT_TELEMETRY` to its absolute path in the Fedora service environment and restart the service. Snapshots older than 45 seconds are ignored. Sensor values may be older than the export. Always check the displayed timestamp.
 
+## Energy history
+
+The optional Fedora timer reads the local Home Assistant Recorder SQLite database in read-only mode. It writes a rolling seven-day CSV of available state changes to `~/.local/share/limaboot/energy.csv` every minute. The meter value in kWh is a raw sensor counter. It can reset and is not a daily total. A missing sample is never treated as zero. The export only covers periods recorded by Home Assistant. When the PC runs another OS or is off, this local setup cannot record new samples.
+
+For the default layout, place the database under `~/.local/share/limaboot/homeassistant/home-assistant_v2.db`. Set `LIMABOOT_OFFICE` and `LIMABOOT_LIVING_ROOM` in a private `~/.config/limaboot/meters.env` file to the corresponding sensor name stems. For example, use `office` for `sensor.office_power`, `sensor.office_total_energy`, `sensor.office_voltage` and `sensor.office_current`. Add `LIMABOOT_METERS` with the absolute path of `~/.local/share/limaboot/meters.json` to the existing Fedora service environment.
+
+```sh
+install -m 600 agent/energy.py agent/limaboot.py ~/.local/lib/limaboot/
+install -m 600 agent/limaboot-energy.service agent/limaboot-energy.timer ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now limaboot-energy.timer
+systemctl --user restart limaboot.service
+```
+
 ## Optional independent plug service
 
 The [Smart Life widget](../README.md#tap-to-run) needs no independent host. The following alternative uses a separate Home Assistant host for service-managed power-on and readings while the desktop is off. Configure a separate instance with its own `LIMABOOT_KEY`, `LIMABOOT_LOGIN`, `LIMABOOT_PORT`, local HTTP port `LIMABOOT_HA_PORT` (default 18123), `LIMABOOT_HA_TOKEN` and `LIMABOOT_ENABLED=1`. Keep the Home Assistant token on that host. The standalone service expects the four example entity IDs above. Publish the new port privately and add its URL under **Smart plugs**.

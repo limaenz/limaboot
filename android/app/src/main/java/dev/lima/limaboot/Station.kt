@@ -36,7 +36,16 @@ data class Access(val url: String = "", val key: String = "") {
     }
 }
 
-data class Plug(val relay: String, val watts: Double?, val updated: String) {
+data class Plug(val relay: String, val watts: Double?, val updated: String,
+                val energyKwh: Double? = null, val energyUpdated: String = "") {
+    fun energyReading(now: Instant, zone: ZoneId): String? {
+        val value = energyKwh?.takeIf { it.isFinite() && it >= 0 } ?: return null
+        val time = runCatching { OffsetDateTime.parse(energyUpdated).toInstant() }.getOrNull() ?: return null
+        if (time > now.plusSeconds(60)) return null
+        val stamp = time.atZone(zone).format(DateTimeFormatter.ofPattern("MMM d, h:mm a", Locale.US))
+        return String.format(Locale.US, "Meter: %.3f kWh · %s", value, stamp)
+    }
+
     fun reading(now: Instant, zone: ZoneId): String {
         val value = watts?.takeIf { it.isFinite() && it >= 0 } ?: return "No reading"
         val time = runCatching { OffsetDateTime.parse(updated).toInstant() }.getOrNull()
@@ -106,7 +115,8 @@ fun parseHost(role: Role, raw: JSONObject): Host {
     val plugs = if (role == Role.PLUGS || raw.has("plugs")) {
         listOf("living_room", "office").associateWith { room ->
             val plug = raw.getJSONObject("plugs").getJSONObject(room)
-            Plug(plug.getString("relay"), plug.optString("watts").toDoubleOrNull(), plug.getString("updated"))
+            Plug(plug.getString("relay"), plug.optString("watts").toDoubleOrNull(), plug.getString("updated"),
+                plug.optString("energyKwh").toDoubleOrNull(), plug.optString("energyUpdated"))
         }
     } else emptyMap()
     val token = raw.optString("challenge").takeIf { it.matches(Regex("[a-f0-9]{32}")) }

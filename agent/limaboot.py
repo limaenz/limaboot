@@ -72,6 +72,18 @@ def commands_for(system):
     return {}
 
 
+def meters(path):
+    try:
+        source = Path(path)
+        if not 0 <= time.time() - source.stat().st_mtime <= 150:
+            return {}
+        raw = json.loads(source.read_text())
+        return {room: {key: raw[room][key] for key in ("energyKwh", "energyUpdated")}
+                for room in ("living_room", "office") if raw.get(room)}
+    except (AttributeError, OSError, ValueError, KeyError, TypeError):
+        return {}
+
+
 def telemetry(path):
     try:
         source = Path(path)
@@ -104,6 +116,9 @@ class Station:
         elif self.role == "fedora" and os.getenv("LIMABOOT_TELEMETRY"):
             readings = telemetry(os.environ["LIMABOOT_TELEMETRY"])
             if readings:
+                if os.getenv("LIMABOOT_METERS"):
+                    for room, meter in meters(os.environ["LIMABOOT_METERS"]).items():
+                        readings[room].update(meter)
                 result["plugs"] = readings
         if self.role == "windows":
             try:

@@ -40,6 +40,8 @@ An optional Smart Life automation can send a **Message Center** alert when power
 - **Power** stays separate from system shutdown. The service cannot turn a plug off. An unreachable PC might still be running.
 - **Tuya** readings come from Home Assistant. When Home Assistant runs on the same computer, the readings are only available while that system is running. Tap-to-Run works independently of those readings.
 
+The optional [energy monitor](docs/agents.md#energy-history) records watts, energy in kWh, voltage and current. The phone displays power and the meter value with separate timestamps.
+
 The dashboard checks configured services every 15 seconds while it is open and idle. **Checked** shows when the phone completed its check. Each watt reading carries the Home Assistant timestamp. **Last report** flags values at least five minutes old. An unchanged reading can be older even if the plug is online.
 
 Service power confirmations expire after 30 seconds or when the app leaves the foreground. Update the Android app and the [service](docs/agents.md#upgrading-from-03) together to enable controls.
@@ -59,7 +61,7 @@ The debug APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`.
 
 ## Project status
 
-Experimental version 0.6.0. Portrait and landscape were checked on a Galaxy S25 FE. Fedora status and both Tuya relay states were verified on the phone. A Smart Life scene turned on an unloaded test plug from inside limaboot. A cold start with the PC connected, live dual-boot transitions, a full Windows stream, and external controllers on DeX still need hardware verification.
+Experimental version 0.7.0. Portrait and landscape were checked on a Galaxy S25 FE. Fedora status and both Tuya relay states were verified on the phone. A Smart Life scene turned on an unloaded test plug from inside limaboot. A cold start with the PC connected, live dual-boot transitions, a full Windows stream, and external controllers on DeX still need hardware verification.
 
 ## Contributing
 

@@ -37,6 +37,17 @@ class StationTest {
         assertEquals("Living room", Snapshot(listOf(fedora.copy(plugs = living))).shutdownReview(true)!!.lastRoom)
     }
 
+    @Test fun energyUsesItsOwnTimestampAndNeverInventsZero() {
+        val now = Instant.parse("2026-12-28T20:40:00Z")
+        val plug = Plug("on", 121.5, now.toString(), 0.154, "2026-12-28T20:32:29Z")
+        fun line(p: Plug) = p.energyReading(now, ZoneOffset.UTC)
+        assertEquals("Meter: 0.154 kWh · Dec 28, 8:32 PM", line(plug))
+        assertNull(line(plug.copy(energyKwh = null)))
+        assertNull(line(plug.copy(energyKwh = -1.0)))
+        assertNull(line(plug.copy(energyUpdated = "")))
+        assertNull(line(plug.copy(energyUpdated = now.plusSeconds(61).toString())))
+    }
+
     @Test fun windowSizes() {
         assertFalse(useColumns(384f, 820f))
         assertTrue(useColumns(820f, 384f))

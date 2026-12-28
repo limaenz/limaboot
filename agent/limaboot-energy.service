@@ -1,0 +1,10 @@
+[Unit]
+Description=limaboot energy history export
+
+[Service]
+Type=oneshot
+EnvironmentFile=%h/.config/limaboot/meters.env
+ExecStart=/usr/bin/python3 -I %h/.local/lib/limaboot/energy.py
+UMask=0077
+NoNewPrivileges=yes
+TimeoutStartSec=25
