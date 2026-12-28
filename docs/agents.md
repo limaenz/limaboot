@@ -1,0 +1,76 @@
+# Private services
+
+Each service listens on loopback. Use [Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve) for HTTPS inside your tailnet. Restrict access with [grants](https://tailscale.com/docs/reference/examples/grants). Do not expose these ports with Funnel or public port forwarding.
+
+Generate a different key for every service with `python3 -c 'import secrets; print(secrets.token_hex(32))'`. Store it privately. Power commands require a matching Tailscale login and a service key. Tagged clients lack the user identity header. Test from the intended phone first.
+
+## Fedora
+
+Run from the repository root as your desktop user. Create the environment file only once.
+
+```sh
+install -d -m 700 ~/.config/limaboot ~/.local/lib/limaboot
+mkdir -p ~/.config/systemd/user
+install -m 600 agent/limaboot.py ~/.local/lib/limaboot/
+install -m 600 agent/limaboot.service ~/.config/systemd/user/
+python3 - <<'PY'
+import os, secrets
+from pathlib import Path
+os.umask(0o077)
+with (Path.home()/".config/limaboot/fedora.env").open("x") as f:
+    print("LIMABOOT_KEY=" + secrets.token_hex(32), file=f)
+    print("LIMABOOT_ENABLED=0", file=f)
+PY
+systemctl --user daemon-reload
+systemctl --user enable --now limaboot.service
+tailscale serve status
+```
+
+Set `LIMABOOT_LOGIN` to your exact Tailscale login in the private environment file. Restart the user service after edits. If 8443 is free, run the following command.
+
+```sh
+tailscale serve --bg --https=8443 http://127.0.0.1:18789
+```
+
+In **Connections → Fedora**, enter the HTTPS URL and key. Tap **Save and connect**. The service starts with the graphical session.
+
+Before setting `LIMABOOT_ENABLED=1`, verify both local commands in `commands_for`. The Fedora integration expects an existing shutdown script at `~/.local/bin/workstation-poweroff-fedora` and a fixed, noninteractive sudo rule for `/usr/local/sbin/bootcontrol windows`. These machine-specific helpers are external. Never grant unrestricted sudo. The switch requests one restart without changing the GRUB default.
+
+To disable the service, run `systemctl --user disable --now limaboot.service` and remove only its own Serve publication with `tailscale serve --https=8443 off`.
+
+## Windows 11
+
+Use a separate key and a separate Tailscale device. From PowerShell in the project root, start in read-only mode.
+
+```powershell
+$env:LIMABOOT_KEY = Read-Host "Windows service key"
+$env:LIMABOOT_LOGIN = Read-Host "Tailscale login"
+$env:LIMABOOT_ENABLED = "0"
+py -3 -I agent/limaboot.py
+```
+
+Run the same Serve command on Windows after checking the port. Add its own URL under **Connections → Windows 11**. Check [unattended mode](https://tailscale.com/docs/how-to/run-unattended) if Tailscale must be available before sign-in. The local Rubylight port defaults to 47989 and can be changed with `LIMABOOT_STREAM_PORT`. An open port does not prove a successful video handshake.
+
+In active mode the shutdown command is `shutdown.exe /s /t 0`. Switching to Fedora requires a trusted local executable in `LIMABOOT_BOOTCONTROL` that accepts the argument `fedora` and performs the complete transition.
+
+## Read-only telemetry on Fedora
+
+Copy [the component](../homeassistant/custom_components/limaboot) into the Home Assistant config directory under `custom_components/limaboot`. Configure [Tuya](https://www.home-assistant.io/integrations/tuya/) first. Add the following section to `configuration.yaml`, replacing each example with the corresponding existing entity ID.
+
+```yaml
+limaboot:
+  living_room:
+    relay: switch.living_room_socket
+    power: sensor.living_room_power
+  office:
+    relay: switch.office_socket
+    power: sensor.office_power
+```
+
+Restart Home Assistant. Keep the configuration directory private. The component writes only relay state, watts and the reported update time to `limaboot.json` every 15 seconds. Set `LIMABOOT_TELEMETRY` to its absolute path in the Fedora service environment and restart the service. Snapshots older than 45 seconds are ignored. Sensor values may be older than the export. Always check the displayed timestamp.
+
+## Optional independent plug service
+
+For integrated power-on when the desktop is off, use an independent Home Assistant host. Otherwise, use the Smart Life shortcut. Configure a separate instance with its own `LIMABOOT_KEY`, `LIMABOOT_LOGIN`, `LIMABOOT_PORT`, local HTTP port `LIMABOOT_HA_PORT` (default 18123), `LIMABOOT_HA_TOKEN` and `LIMABOOT_ENABLED=1`. Keep the Home Assistant token on that host. The standalone service expects the four example entity IDs above. Publish the new port privately and add its URL under **Smart plugs**.
+
+The app offers power-on only when both plugs report off and no PC answers. The service checks both relays again before sending a single turn-on command. Test with an unloaded plug before connecting a computer.

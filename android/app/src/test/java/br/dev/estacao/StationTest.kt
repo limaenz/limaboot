@@ -5,12 +5,19 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class StationTest {
+    @Test fun windowSizes() {
+        assertFalse(useColumns(384f, 820f))
+        assertTrue(useColumns(820f, 384f))
+        assertTrue(useColumns(640f, 340f))
+        assertFalse(useColumns(480f, 340f))
+        assertTrue(useColumns(1440f, 900f))
+    }
     private val fedora = Host(Role.FEDORA, "1", setOf("switch"), false, emptyMap())
     private val windows = fedora.copy(role = Role.WINDOWS)
     private fun hub(relay: String): Host = parseHost(Role.PLUGS, JSONObject("""
-        {"role":"tomadas","instance":"abc","actions":["power_on"],"plugs":{
-          "sala":{"relay":"off","watts":"0.0","updated":"2026-12-28T18:36:03Z"},
-          "escritorio":{"relay":"$relay","watts":"125.3","updated":"2026-12-28T18:44:00Z"}
+        {"role":"plugs","instance":"abc","actions":["power_on"],"plugs":{
+          "living_room":{"relay":"off","watts":"0.0","updated":"2026-12-28T18:36:03Z"},
+          "office":{"relay":"$relay","watts":"125.3","updated":"2026-12-28T18:44:00Z"}
         }}
     """))
 

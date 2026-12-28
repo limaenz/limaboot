@@ -39,13 +39,13 @@ fun Glyph(symbol: Symbol, sizeDp: Int = 24, ink: Color = Color.White) {
                 drawLine(ink, Offset(x, y), Offset(u, v), stroke.width, StrokeCap.Round)
             fun path(block: Path.() -> Unit) = drawPath(Path().apply(block), ink, style = stroke)
             when (symbol) {
-                Symbol.Logo -> for (i in 0..2) {
-                    val x = 6f - i * 2f
-                    val y = 3f + i * 7f
-                    val w = if (i == 1) 14f else 18f
+                Symbol.Logo -> {
                     drawPath(Path().apply {
-                        moveTo(x, y); lineTo(x + w, y); lineTo(x + w - 2.3f, y + 4f)
-                        lineTo(x - 2.3f, y + 4f); close()
+                        moveTo(7f, 2f); lineTo(12f, 2f); lineTo(7f, 17f)
+                        lineTo(22f, 17f); lineTo(20f, 22f); lineTo(0f, 22f); close()
+                    }, ink)
+                    drawPath(Path().apply {
+                        moveTo(15f, 2f); lineTo(20f, 2f); lineTo(16f, 14f); lineTo(11f, 14f); close()
                     }, ink)
                 }
                 Symbol.Settings -> {

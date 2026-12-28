@@ -1,4 +1,4 @@
-"""Serviço local para Tailscale Serve. Configuração somente no host."""
+"""Loopback-only service for Tailscale Serve."""
 import hmac
 import json
 import os
@@ -17,7 +17,7 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
-class Tomadas:
+class Plugs:
     def __init__(self, token, port):
         self.token = token
         self.url = f"http://127.0.0.1:{port}/api/"
@@ -31,9 +31,9 @@ class Tomadas:
 
     def status(self):
         result = {}
-        for room in ("sala", "escritorio"):
-            switch = self.request(f"states/switch.tomada_{room}_socket")
-            sensor = self.request(f"states/sensor.tomada_{room}_power")
+        for room in ("living_room", "office"):
+            switch = self.request(f"states/switch.{room}_socket")
+            sensor = self.request(f"states/sensor.{room}_power")
             result[room] = {
                 "relay": switch["state"],
                 "watts": sensor["state"] if sensor["attributes"].get("unit_of_measurement") == "W" else None,
@@ -42,30 +42,42 @@ class Tomadas:
         return result
 
     def power_on(self, room):
-        if room not in ("sala", "escritorio"):
+        if room not in ("living_room", "office"):
             raise ValueError
         readings = self.status()
         if any(item["relay"] != "off" for item in readings.values()):
             raise ValueError
-        self.request("services/switch/turn_on", {"entity_id": f"switch.tomada_{room}_socket"})
+        self.request("services/switch/turn_on", {"entity_id": f"switch.{room}_socket"})
 
 
 def commands_for(system):
     if system == "fedora":
         if os.geteuid() == 0:
-            raise SystemExit("Use a sessão pessoal do Fedora para o BootControl.")
+            raise SystemExit("Run BootControl from the Fedora user session.")
         return {
             "shutdown": [str(Path.home() / ".local/bin/workstation-poweroff-fedora")],
             "switch": ["/usr/bin/sudo", "-n", "/usr/local/sbin/bootcontrol", "windows"],
         }
     if system == "windows":
         commands = {"shutdown": [str(Path(os.environ["SystemRoot"]) / "System32/shutdown.exe"), "/s", "/t", "0"]}
-        # Usar exclusivamente o executável local que já faz a troca completa.
-        path = os.getenv("ESTACAO_BOOTCONTROL")
+        # Use only a trusted executable that performs the full boot transition.
+        path = os.getenv("LIMABOOT_BOOTCONTROL")
         if path and Path(path).is_absolute() and Path(path).is_file() and path.lower().endswith(".exe"):
             commands["switch"] = [path, "fedora"]
         return commands
     return {}
+
+
+def telemetry(path):
+    try:
+        source = Path(path)
+        if not 0 <= time.time() - source.stat().st_mtime <= 45:
+            return None
+        raw = json.loads(source.read_text())
+        return {room: {key: raw[room][key] for key in ("relay", "watts", "updated")}
+                for room in ("living_room", "office")}
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
 
 
 class Station:
@@ -81,9 +93,13 @@ class Station:
         if self.plugs:
             result["plugs"] = self.plugs.status()
             result["actions"].append("power_on")
+        elif self.role == "fedora" and os.getenv("LIMABOOT_TELEMETRY"):
+            readings = telemetry(os.environ["LIMABOOT_TELEMETRY"])
+            if readings:
+                result["plugs"] = readings
         if self.role == "windows":
             try:
-                with socket.create_connection(("127.0.0.1", int(os.getenv("ESTACAO_PORTA_HOST", "47989"))), 1):
+                with socket.create_connection(("127.0.0.1", int(os.getenv("LIMABOOT_STREAM_PORT", "47989"))), 1):
                     result["streamPort"] = True
             except OSError:
                 result["streamPort"] = False
@@ -119,7 +135,10 @@ class Api(BaseHTTPRequestHandler):
         self.wfile.write(payload)
 
     def handle_request(self):
-        if not hmac.compare_digest(self.headers.get("Authorization", "").encode(), self.server.authorization):
+        login = self.server.login
+        identity = self.headers.get_all("Tailscale-User-Login", [])
+        if ((login and identity != [login]) or
+                not hmac.compare_digest(self.headers.get("Authorization", "").encode(), self.server.authorization)):
             self.reply(401, {})
             return
         try:
@@ -141,6 +160,10 @@ class Api(BaseHTTPRequestHandler):
         except (OSError, subprocess.SubprocessError):
             self.reply(502, {})
 
+    def log_message(self, format, *args):
+        # Do not log URL query strings or tokens.
+        pass
+
     do_GET = do_POST = handle_request
 
     def setup(self):
@@ -149,23 +172,26 @@ class Api(BaseHTTPRequestHandler):
 
 
 def serve():
-    key = os.environ["ESTACAO_KEY"]
+    key = os.environ["LIMABOOT_KEY"]
     if not 32 <= len(key) <= 128 or not key.isascii() or not key.isalnum():
-        raise SystemExit("Use uma chave aleatória alfanumérica de 32 a 128 caracteres.")
+        raise SystemExit("Provide a random 32 to 128 character alphanumeric key.")
     plugs = None
-    if os.getenv("ESTACAO_HA_TOKEN"):
-        role = "tomadas"
-        plugs = Tomadas(os.environ["ESTACAO_HA_TOKEN"], int(os.getenv("ESTACAO_HA_PORT", "18123")))
+    if os.getenv("LIMABOOT_HA_TOKEN"):
+        role = "plugs"
+        plugs = Plugs(os.environ["LIMABOOT_HA_TOKEN"], int(os.getenv("LIMABOOT_HA_PORT", "18123")))
     elif platform.system() == "Windows":
         role = "windows"
     elif platform.system() == "Linux" and 'ID=fedora' in Path("/etc/os-release").read_text().splitlines():
         role = "fedora"
     else:
-        raise SystemExit("Sistema incompatível.")
-    commands = commands_for(role) if os.getenv("ESTACAO_ATIVAR") == "1" else {}
-    if plugs and os.getenv("ESTACAO_ATIVAR") != "1":
-        raise SystemExit("Ative o controle de tomadas explicitamente.")
-    with HTTPServer(("127.0.0.1", int(os.getenv("ESTACAO_PORT", "18789"))), Api) as server:
+        raise SystemExit("Unsupported operating system.")
+    commands = commands_for(role) if os.getenv("LIMABOOT_ENABLED") == "1" else {}
+    if plugs and os.getenv("LIMABOOT_ENABLED") != "1":
+        raise SystemExit("Enable plug control explicitly.")
+    with HTTPServer(("127.0.0.1", int(os.getenv("LIMABOOT_PORT", "18789"))), Api) as server:
+        server.login = os.getenv("LIMABOOT_LOGIN", "")
+        if (commands or plugs) and not server.login:
+            raise SystemExit("LIMABOOT_LOGIN is required for power commands.")
         server.authorization = f"Bearer {key}".encode()
         server.station = Station(role, commands, plugs)
         server.serve_forever()

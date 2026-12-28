@@ -65,16 +65,21 @@ fun Section(title: String) {
 fun Dashboard(panel: Panel, pads: Int, settings: () -> Unit, play: () -> Unit, smartLife: () -> Unit) {
     val enabled = !panel.busy && !panel.waiting
     BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
-        val wide = maxWidth >= 730.dp
-        val waveHeight = if (wide) 208.dp else (maxHeight * .28f).coerceIn(150.dp, 260.dp)
+        val wide = useColumns(maxWidth.value, maxHeight.value)
+        val waveHeight = when {
+            wide -> (maxHeight * .30f).coerceIn(64.dp, 230.dp)
+            panel.state.pc != null -> (maxHeight * .16f).coerceIn(92.dp, 176.dp)
+            else -> (maxHeight * .28f).coerceIn(124.dp, 260.dp)
+        }
         Column(Modifier.widthIn(max = if (wide) 1080.dp else 560.dp).fillMaxWidth().align(Alignment.TopCenter)
-            .verticalScroll(rememberScrollState()).padding(top = 14.dp, bottom = 22.dp)) {
+            .then(if (wide) Modifier.fillMaxHeight() else Modifier.verticalScroll(rememberScrollState()))
+            .padding(top = if (wide) 4.dp else 14.dp, bottom = if (wide) 4.dp else 22.dp)) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp), verticalAlignment = Alignment.CenterVertically) {
                 Glyph(Symbol.Logo, 26)
                 Spacer(Modifier.width(11.dp))
-                Text("Estação", Modifier.weight(1f), fontSize = 23.sp, letterSpacing = (-.8).sp,
+                Text("limaboot", Modifier.weight(1f), fontSize = 23.sp, letterSpacing = (-.8).sp,
                     fontWeight = FontWeight.SemiBold)
-                RoundControl(Symbol.Settings, "Conexões", enabled, settings)
+                RoundControl(Symbol.Settings, "Connections", enabled, settings)
             }
             val info = @Composable {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -86,9 +91,11 @@ fun Dashboard(panel: Panel, pads: Int, settings: () -> Unit, play: () -> Unit, s
                 Actions(panel, pads, play, smartLife)
             }
             if (wide) {
-                Row(Modifier.padding(vertical = 30.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f)) { info() }
-                    Box(Modifier.weight(1f)) { controls() }
+                Row(Modifier.weight(1f).padding(top = 8.dp)) {
+                    Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.Center) { info() }
+                    Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.Center) { controls() }
                 }
             } else {
                 info()
@@ -100,8 +107,8 @@ fun Dashboard(panel: Panel, pads: Int, settings: () -> Unit, play: () -> Unit, s
     panel.confirmation?.let { item ->
         val dismiss = { panel.confirmation = null }
         AlertDialog(onDismissRequest = dismiss, title = { Text(item.title) }, text = { Text(item.detail) },
-            confirmButton = { Button({ panel.confirm(item) }) { Text("Confirmar") } },
-            dismissButton = { TextButton(dismiss) { Text("Cancelar") } })
+            confirmButton = { Button({ panel.confirm(item) }) { Text("Confirm") } },
+            dismissButton = { TextButton(dismiss) { Text("Cancel") } })
     }
 }
 
@@ -110,22 +117,22 @@ private fun Status(panel: Panel, settings: () -> Unit) {
     val state = panel.state
     val pc = state.pc
     val title = when {
-        state.conflict -> "Dois sistemas ativos"
-        panel.waiting -> "Aguardando o PC"
+        state.conflict -> "Two systems detected"
+        panel.waiting -> "Waiting for PC"
         pc != null -> pc.role.title
-        panel.config.isEmpty() -> "Modo manual"
-        panel.busy -> "Consultando…"
-        state.canStart -> "Tomadas desligadas"
-        panel.config.keys.all { it == Role.PLUGS } -> "Energia"
-        else -> "PC sem resposta"
+        panel.config.isEmpty() -> "Manual mode"
+        panel.busy -> "Checking…"
+        state.canStart -> "Plugs off"
+        panel.config.keys.all { it == Role.PLUGS } -> "Power"
+        else -> "PC unavailable"
     }
     val detail = when {
-        state.conflict -> "Confira os endereços em Conexões."
+        state.conflict -> "Check the addresses in Connections."
         panel.waiting -> ""
-        pc?.streamPort == true -> "Porta de streaming ativa"
-        pc?.role == Role.WINDOWS -> "Confira o Rubylight"
-        pc?.role == Role.FEDORA -> "Trabalho e uso pessoal"
-        panel.config.isEmpty() -> "Conecte o PC para acompanhar o status."
+        pc?.streamPort == true -> "Streaming port ready"
+        pc?.role == Role.WINDOWS -> "Check Rubylight"
+        pc?.role == Role.FEDORA -> "Work and personal  ·  Default boot: Windows 11"
+        panel.config.isEmpty() -> "Windows 11 starts by default."
         else -> ""
     }
     Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -137,22 +144,22 @@ private fun Status(panel: Panel, settings: () -> Unit) {
         state.errors.forEach { Text(it, fontSize = 13.sp, color = ash) }
         Spacer(Modifier.height(20.dp))
         if (panel.busy || panel.waiting) LinearProgressIndicator(Modifier.width(112.dp), trackColor = hairline)
-        if (panel.waiting) TextButton(panel::stopWatching) { Text("Parar") }
+        if (panel.waiting) TextButton(panel::stopWatching) { Text("Stop") }
         else if (panel.config.isEmpty()) {
             Button(settings, Modifier.heightIn(min = 50.dp), enabled = !panel.busy) {
                 Glyph(Symbol.Plus, 18, Color.Black)
                 Spacer(Modifier.width(9.dp))
-                Text("Conectar PC", fontSize = 16.sp)
+                Text("Connect PC", fontSize = 16.sp)
             }
         } else {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
                 Button(panel::refresh, enabled = !panel.busy) {
                     Glyph(Symbol.Refresh, 16, Color.Black)
                     Spacer(Modifier.width(8.dp))
-                    Text("Atualizar")
+                    Text("Refresh")
                 }
-                if (pc == null && !state.conflict && panel.config.keys.any { it != Role.PLUGS })
-                    TextButton({ panel.watch() }, enabled = !panel.busy) { Text("Aguardar boot") }
+                if (pc == null && !state.conflict && Role.WINDOWS in panel.config)
+                    TextButton({ panel.watch(Role.WINDOWS) }, enabled = !panel.busy) { Text("Wait for Windows") }
             }
         }
     }
@@ -166,58 +173,58 @@ private fun Actions(panel: Panel, pads: Int, play: () -> Unit, smartLife: () -> 
     val games = pc?.role != Role.FEDORA && !state.conflict
     Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (pc != null && pc.actions.isNotEmpty()) {
-            Section("SISTEMA")
+            Section("SYSTEM")
             if ("switch" in pc.actions) {
-                val goal = if (pc.role == Role.FEDORA) "Windows" else "Fedora"
-                Shortcut(Symbol.Refresh, "Trocar para $goal", "Reiniciar computador", enabled) {
-                    panel.confirmation = Confirmation(pc, "switch", "Reiniciar para $goal?",
-                        "Salve seu trabalho. A sessão atual será encerrada.", "")
+                val goal = if (pc.role == Role.FEDORA) "Windows 11" else "Fedora"
+                Shortcut(Symbol.Refresh, "Switch to $goal", "Restart computer", enabled) {
+                    panel.confirmation = Confirmation(pc, "switch", "Restart into $goal?",
+                        "Save your work. This will end the current session.", "")
                 }
             }
             if ("shutdown" in pc.actions) {
-                Shortcut(Symbol.Power, "Desligar " + pc.role.title, "Manter a tomada ligada", enabled) {
-                    panel.confirmation = Confirmation(pc, "shutdown", "Desligar o computador?",
-                        "Salve a sessão. A tomada continuará energizada.", "")
+                Shortcut(Symbol.Power, "Shut down " + pc.role.title, "Keep the plug powered", enabled) {
+                    panel.confirmation = Confirmation(pc, "shutdown", "Shut down this PC?",
+                        "Save your work. The plug will stay on.", "")
                 }
             }
         }
-        state.hub?.let { hub ->
-            Section("TOMADAS")
+        state.telemetry?.let { hub ->
+            Section("SMART PLUGS")
             hub.plugs.forEach { (room, plug) ->
-                val name = if (room == "sala") "Sala" else "Escritório"
-                val relay = when (plug.relay) { "on" -> "Ligada"; "off" -> "Desligada"; else -> "Sem leitura" }
+                val name = if (room == "living_room") "Living room" else "Office"
+                val relay = when (plug.relay) { "on" -> "On"; "off" -> "Off"; else -> "Unavailable" }
                 val time = runCatching {
                     OffsetDateTime.parse(plug.updated).atZoneSameInstant(ZoneId.systemDefault())
-                        .format(DateTimeFormatter.ofPattern("dd/MM HH:mm:ss"))
-                }.getOrDefault("sem horário")
+                        .format(DateTimeFormatter.ofPattern("MMM d, h:mm a", java.util.Locale.US))
+                }.getOrDefault("no timestamp")
                 Row(Modifier.fillMaxWidth().glass().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("$name · $relay", fontWeight = FontWeight.Medium)
-                        Text((plug.watts?.let { "$it W" } ?: "Sem potência") + " · " + time, color = ash, fontSize = 13.sp)
+                        Text((plug.watts?.let { "$it W" } ?: "No reading") + " · " + time, color = ash, fontSize = 13.sp)
                     }
                     if (state.canStart) Button({
-                        panel.confirmation = Confirmation(hub, "power_on", "Ligar em $name?",
-                            "Confirme o cômodo em que o PC está conectado.", room)
-                    }, enabled = enabled) { Text("Ligar") }
+                        panel.confirmation = Confirmation(hub, "power_on", "Power on in the $name?",
+                            "Check that your PC is plugged in here. Windows 11 starts by default.", room)
+                    }, enabled = enabled) { Text("Power on") }
                 }
             }
         }
-        Section("ATALHOS")
+        Section("SHORTCUTS")
         if (games) {
-            Shortcut(Symbol.Pad, "Nightjar", if (panel.hostName.isBlank()) "Abrir biblioteca" else
+            Shortcut(Symbol.Pad, "Nightjar", if (panel.hostName.isBlank()) "Open library" else
                 "Desktop  ·  " + panel.hostName, enabled, true, play)
             if (Role.WINDOWS in panel.config && pc?.streamPort != true && enabled) {
                 OutlinedButton({ panel.watch(Role.WINDOWS, playWhenReady = true) }, Modifier.fillMaxWidth()) {
-                    Text("Aguardar Windows e jogar")
+                    Text("Wait for Windows and play")
                 }
             }
         }
-        Shortcut(Symbol.Plug, "Smart Life", "Gerenciar tomadas", enabled, true, smartLife)
+        Shortcut(Symbol.Plug, "Smart Life", "Manage plugs", enabled, true, smartLife)
         if (games) {
             val devices = when (pads) {
-                0 -> "Nenhum controle conectado"
-                1 -> "1 controle conectado"
-                else -> "$pads controles conectados"
+                0 -> "No controllers connected"
+                1 -> "1 controller connected"
+                else -> "$pads controllers connected"
             }
             Text(devices, Modifier.fillMaxWidth().padding(top = 12.dp), textAlign = TextAlign.Center,
                 fontSize = 13.sp, color = steel)

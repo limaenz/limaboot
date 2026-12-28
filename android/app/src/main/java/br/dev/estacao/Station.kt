@@ -13,8 +13,10 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 
+fun useColumns(width: Float, height: Float) = width >= 730f || width >= 580f && width > height
+
 enum class Role(val id: String, val title: String) {
-    WINDOWS("windows", "Windows 11"), FEDORA("fedora", "Fedora"), PLUGS("tomadas", "Tomadas")
+    WINDOWS("windows", "Windows 11"), FEDORA("fedora", "Fedora"), PLUGS("plugs", "Smart plugs")
 }
 
 data class Access(val url: String = "", val key: String = "") {
@@ -40,6 +42,7 @@ data class Snapshot(val hosts: List<Host> = emptyList(), val errors: List<String
     val pc = computers.singleOrNull()
     val conflict = computers.size > 1
     val hub = hosts.find { it.role == Role.PLUGS }
+    val telemetry = hub ?: pc?.takeIf { it.plugs.isNotEmpty() }
     val canStart = computers.isEmpty() && hub != null && "power_on" in hub.actions &&
         hub.plugs.size == 2 && hub.plugs.values.all { it.relay == "off" }
 }
@@ -47,8 +50,8 @@ data class Snapshot(val hosts: List<Host> = emptyList(), val errors: List<String
 fun parseHost(role: Role, raw: JSONObject): Host {
     require(raw.getString("role") == role.id)
     val actions = raw.getJSONArray("actions")
-    val plugs = if (role == Role.PLUGS) {
-        listOf("sala", "escritorio").associateWith { room ->
+    val plugs = if (role == Role.PLUGS || raw.has("plugs")) {
+        listOf("living_room", "office").associateWith { room ->
             val plug = raw.getJSONObject("plugs").getJSONObject(room)
             Plug(plug.getString("relay"), plug.optString("watts").toDoubleOrNull(), plug.getString("updated"))
         }
@@ -81,9 +84,9 @@ object Station {
         val errors = results.mapNotNull { (role, result) ->
             val error = result.exceptionOrNull() ?: return@mapNotNull null
             val reason = when (error.message) {
-                "HTTP 401" -> "chave rejeitada"
-                "HTTP 502" -> "falha da integração"
-                else -> if (error is IOException) "sem resposta" else "resposta inválida"
+                "HTTP 401" -> "key rejected"
+                "HTTP 502" -> "integration unavailable"
+                else -> if (error is IOException) "unreachable" else "invalid response"
             }
             role.title + " · " + reason
         }

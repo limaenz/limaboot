@@ -1,5 +1,5 @@
 <resources>
-    <style name="Estacao" parent="android:style/Theme.Material.NoActionBar">
+    <style name="Limaboot" parent="android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">#000000</item>
         <item name="android:colorAccent">#FFFFFF</item>
         <item name="android:statusBarColor">@android:color/transparent</item>

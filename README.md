@@ -1,39 +1,46 @@
-# Estação
+# limaboot
 
-Painel Android para acompanhar um PC com Fedora e Windows, abrir o Nightjar e controlar a alimentação pelo Smart Life. Funciona sem Alexa ou TriggerCMD.
+An Android remote for a Windows 11 and Fedora dual-boot PC. Check which system is running, switch operating systems, and see power readings from your Tuya plugs. Windows 11 is the normal startup target. Fedora stays dedicated to work and personal use.
 
-<p align="center"><img src="docs/painel.png" width="300" alt="Estação em modo manual, com os atalhos do Nightjar e do Smart Life sobre fundo preto"></p>
+<p align="center">
+  <img src="docs/portrait.png" width="26%" alt="limaboot in portrait with the Nightjar and Smart Life shortcuts">
+  &nbsp;
+  <img src="docs/landscape.png" width="67%" alt="limaboot in landscape with status on the left and shortcuts on the right">
+</p>
 
-## Primeiros passos
+## Get started
 
-1. Instale o app e abra **Smart Life** para escolher a tomada em uso. O painel também reconhece o Tuya Smart.
-2. Em **Conexões**, informe o nome do computador pareado no Nightjar. O atalho tenta abrir a sessão Desktop. Deixe o campo em branco para abrir a biblioteca.
-3. Para acompanhar o sistema ativo, configure o [agente opcional](docs/agentes.md) em cada sistema. Use **Conectar PC** para cadastrar o endereço privado e a chave de cada um.
+1. Install the [Android app](#build-and-test). Manual mode works without a personal server, Alexa, or TriggerCMD.
+2. Open **Smart Life** from the dashboard to turn on the plug where the PC is connected. The firmware must support powering on when electricity returns. If the plug is already on, check the computer before cycling power.
+3. In **Connections**, enter the PC name paired with [Nightjar](https://github.com/RamazanKara/nightjar) to open its Desktop session. Leave it blank to open the library.
+4. Add the [optional services](docs/agents.md) to monitor the PC, request a restart or shutdown, and display plug readings. The Android client uses private HTTPS through Tailscale.
 
-Em modo manual os atalhos funcionam sem servidor próprio. As tomadas continuam dependendo do aplicativo e do serviço do fabricante. Para iniciar o PC ao energizar a tomada, o firmware precisa estar configurado para ligar após o retorno da energia.
+## How it works
 
-## Com o agente
+- **Windows 11** is the default in GRUB. The app can wait for the Windows service and the local Rubylight port before launching Nightjar. Nightjar handles the connection and streaming.
+- **Fedora** hides gaming shortcuts. Switching systems or shutting down requires a confirmation and a fresh status check. No gaming software runs on Fedora.
+- **Power** stays separate from system shutdown. The service cannot turn a plug off. An unreachable PC might still be running.
+- **Tuya** readings come from Home Assistant. When Home Assistant runs on the same computer, the readings are only available while that system is running. Use Smart Life directly for a cold start.
 
-- **Fedora** mostra o estado do PC e as ações administrativas habilitadas. Os atalhos de jogos ficam ocultos.
-- **Windows** permite aguardar o sistema e a porta local do Rubylight antes de abrir o Nightjar. A negociação do vídeo ocorre no Nightjar.
-- **Home Assistant** pode disponibilizar estado e potência de duas tomadas Tuya. Para ligar o PC quando ele está desligado, o serviço de tomadas precisa estar em outro host disponível. O Smart Life continua acessível pelo atalho.
-- **Segurança** exige confirmação para reiniciar ou desligar o sistema. O agente nunca corta a energia. Perda de conexão não comprova desligamento.
+The OLED interface uses the [Vantablack palette](https://omarchytheme.com/themes/vantablack/), translucent panels, and a waveform drawn in Jetpack Compose. The layout adapts to window size and uses independent scrolling in wide windows.
 
-## Compilar e testar
+## Build and test
 
-Use JDK 17, Android SDK 36 e Python 3.10 ou superior. Configure `ANDROID_HOME` ou `android/local.properties`.
+Use JDK 17, Android SDK 36, and Python 3.10 or later. Set `ANDROID_HOME` or create `android/local.properties`.
 
 ```sh
 ./android/gradlew -p android :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
-python3 -m unittest discover -s agente -v
+python3 -m unittest discover -s agent -v
 ```
 
-O APK de desenvolvimento fica em `android/app/build/outputs/apk/debug/app-debug.apk`. O Android mínimo é 8.0. Os testes do agente simulam as operações de energia.
+The debug APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`. Minimum Android version is 8.0. The application ID is unchanged for in-place updates.
 
-## Estado do projeto
+## Project status
 
-Versão experimental 0.2.0. O painel foi conferido em um Galaxy S25 FE. A interface passa para duas colunas em janelas largas. O fluxo completo de dual boot, o streaming com o Windows ativo e a operação com controles no DeX ainda precisam de validação física.
+Experimental version 0.3.0. Portrait and landscape were checked on a Galaxy S25 FE. Fedora status and both Tuya relay states were verified on the phone. Live dual-boot transitions, a full Windows stream, and external controllers on DeX still need hardware verification.
 
-## Design e licença
+## Contributing
 
-Kotlin e Jetpack Compose. O tema usa a [paleta Vantablack](https://omarchytheme.com/themes/vantablack/), preto OLED, superfícies translúcidas e curvas desenhadas no Canvas. O código original está sob a [licença MIT](LICENSE). O Gradle Wrapper mantém a [licença Apache 2.0](android/gradle/LICENSE).
+Use US English, [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/), and [Conventional Branch](https://conventionalbranch.org/) with purpose-based names such as `feat/windows-first-boot` and `fix/plug-status`. Keep credentials and local connection settings out of Git.
+
+Original code is [MIT licensed](LICENSE). The Gradle Wrapper retains its [Apache 2.0 license](android/gradle/LICENSE).

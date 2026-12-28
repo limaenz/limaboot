@@ -33,7 +33,7 @@ class Panel(application: Application) : AndroidViewModel(application) {
         private set
     var notice by mutableStateOf("")
     var config by mutableStateOf(runCatching { vault.load() }.getOrElse {
-        notice = "Configure as conexões novamente."
+        notice = "Set up your connections again."
         emptyMap()
     })
         private set
@@ -83,25 +83,27 @@ class Panel(application: Application) : AndroidViewModel(application) {
                 val target = if (item.action == "power_on" && fresh.canStart) fresh.hub else fresh.pc
                 if (target?.role != item.host.role || target.instance != item.host.instance ||
                     item.action !in target.actions) {
-                    notice = "O estado mudou. Confira a estação."
+                    notice = "Status changed. Check your PC."
                     return@launch
                 }
                 Station.send(config.getValue(target.role), target, item.action, item.room)
-                notice = "Pedido aceito. Aguardando atualização."
+                notice = "Request accepted. Waiting for an update."
                 if (item.action == "shutdown") {
                     delay(2500)
                     state = Station.read(config)
-                    notice = "Encerramento solicitado. Confirme o desligamento antes de cortar energia."
+                    notice = "Shutdown requested. Verify the PC is off before disconnecting power."
                 } else {
                     val goal = when (item.host.role) {
                         Role.FEDORA -> Role.WINDOWS
                         Role.WINDOWS -> Role.FEDORA
                         Role.PLUGS -> null
                     }
-                    watch(goal)
+                    val targetRole = goal ?: Role.WINDOWS
+                    if (targetRole in config) watch(targetRole)
+                    else notice = "Request accepted. Connect the " + targetRole.title + " service to track startup."
                 }
             } catch (_: Exception) {
-                notice = "Pedido sem confirmação. Atualize o estado antes de tentar de novo."
+                notice = "Request unconfirmed. Refresh before trying again."
                 state = Station.read(config)
             } finally {
                 busy = false
@@ -111,12 +113,12 @@ class Panel(application: Application) : AndroidViewModel(application) {
 
     fun watch(goal: Role? = null, playWhenReady: Boolean = false) {
         if (waiting || config.keys.none { it != Role.PLUGS }) {
-            if (!waiting) notice = "Configure um sistema para acompanhar o boot."
+            if (!waiting) notice = "Connect a PC to monitor startup."
             return
         }
         waiting = true
         launchDesktop = false
-        notice = if (playWhenReady) "Aguardando o Windows e a porta do Rubylight…" else "Aguardando o sistema…"
+        notice = if (playWhenReady) "Waiting for Windows and Rubylight…" else "Waiting for startup…"
         monitor = viewModelScope.launch {
             try {
                 val reached = kotlinx.coroutines.withTimeoutOrNull(150_000) {
@@ -124,11 +126,11 @@ class Panel(application: Application) : AndroidViewModel(application) {
                         state = Station.read(config)
                         val pc = state.pc
                         if (playWhenReady && pc?.role == Role.FEDORA) {
-                            notice = "O Fedora iniciou. Confirme a troca para Windows para jogar."
+                            notice = "Fedora started. Confirm a restart into Windows to play."
                             return@withTimeoutOrNull true
                         }
                         if (pc != null && (goal == null || pc.role == goal) && (!playWhenReady || pc.streamPort)) {
-                            notice = pc.role.title + " respondeu."
+                            notice = pc.role.title + " responded."
                             desktopDeadline = SystemClock.elapsedRealtime() + 15_000
                             launchDesktop = playWhenReady
                             return@withTimeoutOrNull true
@@ -136,7 +138,7 @@ class Panel(application: Application) : AndroidViewModel(application) {
                         delay(4000)
                     }
                 }
-                if (reached == null) notice = "Tempo esgotado. Verifique a conexão pelo Tailscale."
+                if (reached == null) notice = "Timed out. Check Tailscale."
             } finally {
                 waiting = false
             }
@@ -145,7 +147,7 @@ class Panel(application: Application) : AndroidViewModel(application) {
 
     fun stopWatching() {
         monitor?.cancel()
-        notice = "Acompanhamento encerrado."
+        notice = "Monitoring stopped."
     }
 
     fun consumeDesktop(): Boolean {
@@ -187,7 +189,7 @@ class MainActivity : ComponentActivity(), InputManager.InputDeviceListener {
     private fun openApp(vararg packages: String) {
         val intent = packages.firstNotNullOfOrNull { packageManager.getLaunchIntentForPackage(it) }
         if (intent == null || runCatching { startActivity(intent) }.isFailure)
-            panel.notice = "Aplicativo indisponível neste perfil Android."
+            panel.notice = "App unavailable in this Android profile."
     }
 
     private fun play() {
