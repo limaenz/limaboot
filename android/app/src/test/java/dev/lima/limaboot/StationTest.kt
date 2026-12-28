@@ -7,6 +7,15 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class StationTest {
+    @Test fun onlyTheSmartLifeSceneWidgetIsEligible() {
+        val receiver = "com.thingclips.smart.scene.widget.SceneAppWidget"
+        assertTrue(sceneProvider("com.tuya.smartlife", receiver))
+        assertTrue(sceneProvider("com.tuya.smart", receiver))
+        assertFalse(sceneProvider("com.tuya.smartlife.other", receiver))
+        assertFalse(sceneProvider("com.tuya.smartlife", "com.thingclips.smart.luncherwidget.provider.DeviceWidgetProvider"))
+        assertFalse(sceneProvider("com.tuya.smartlife", receiver + "Other"))
+    }
+
     @Test fun windowSizes() {
         assertFalse(useColumns(384f, 820f))
         assertTrue(useColumns(820f, 384f))

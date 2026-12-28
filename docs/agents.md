@@ -109,6 +109,6 @@ Restart Home Assistant. Keep the configuration directory private. The component 
 
 ## Optional independent plug service
 
-For integrated power-on when the desktop is off, use an independent Home Assistant host. Otherwise, use the Smart Life shortcut. Configure a separate instance with its own `LIMABOOT_KEY`, `LIMABOOT_LOGIN`, `LIMABOOT_PORT`, local HTTP port `LIMABOOT_HA_PORT` (default 18123), `LIMABOOT_HA_TOKEN` and `LIMABOOT_ENABLED=1`. Keep the Home Assistant token on that host. The standalone service expects the four example entity IDs above. Publish the new port privately and add its URL under **Smart plugs**.
+The [Smart Life widget](../README.md#tap-to-run) needs no independent host. The following alternative uses a separate Home Assistant host for service-managed power-on and readings while the desktop is off. Configure a separate instance with its own `LIMABOOT_KEY`, `LIMABOOT_LOGIN`, `LIMABOOT_PORT`, local HTTP port `LIMABOOT_HA_PORT` (default 18123), `LIMABOOT_HA_TOKEN` and `LIMABOOT_ENABLED=1`. Keep the Home Assistant token on that host. The standalone service expects the four example entity IDs above. Publish the new port privately and add its URL under **Smart plugs**.
 
-The app offers power-on only when both plugs report off and no PC answers. The service checks both relays again before sending a single turn-on command. Test with an unloaded plug before connecting a computer.
+The independent service controls offer power-on only when both plugs report off and no PC answers. The service checks both relays again before sending a single turn-on command. Test with an unloaded plug before connecting a computer.

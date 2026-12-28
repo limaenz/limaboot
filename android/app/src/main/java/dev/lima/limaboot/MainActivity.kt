@@ -187,6 +187,24 @@ class Panel(application: Application) : AndroidViewModel(application) {
 
 class MainActivity : ComponentActivity(), InputManager.InputDeviceListener {
     private val panel by viewModels<Panel>()
+    private val scenes by lazy { Scenes(this) }
+
+    override fun onStart() {
+        super.onStart()
+        scenes.start()
+    }
+
+    override fun onStop() {
+        scenes.stop()
+        super.onStop()
+    }
+
+    @Deprecated("Required for AppWidgetHost configuration results")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        scenes.result(requestCode, resultCode)
+    }
+
     private val inputs by lazy { getSystemService(InputManager::class.java) }
     private var pads by mutableIntStateOf(0)
     private var foreground by mutableStateOf(false)
@@ -261,8 +279,10 @@ class MainActivity : ComponentActivity(), InputManager.InputDeviceListener {
                     }
                     BackHandler(settings, close)
                     if (settings) Connections(panel, close)
-                    else Dashboard(panel, pads, { panel.leaveDashboard(); settings = true }, ::play) {
-                        openApp("com.tuya.smartlife", "com.tuya.smart")
+                    else {
+                        val smartLife = { openApp("com.tuya.smartlife", "com.tuya.smart") }
+                        Dashboard(panel, pads, { panel.leaveDashboard(); settings = true }, ::play, scenes::open, smartLife)
+                        scenes.Sheet(smartLife)
                     }
                 }
             }

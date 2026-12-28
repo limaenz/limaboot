@@ -66,7 +66,7 @@ fun Section(title: String, detail: String? = null) {
 }
 
 @Composable
-fun Dashboard(panel: Panel, pads: Int, settings: () -> Unit, play: () -> Unit, smartLife: () -> Unit) {
+fun Dashboard(panel: Panel, pads: Int, settings: () -> Unit, play: () -> Unit, scenes: () -> Unit, smartLife: () -> Unit) {
     val enabled = !panel.busy && !panel.waiting
     BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
         val wide = useColumns(maxWidth.value, maxHeight.value)
@@ -92,7 +92,7 @@ fun Dashboard(panel: Panel, pads: Int, settings: () -> Unit, play: () -> Unit, s
                 }
             }
             val controls = @Composable {
-                Actions(panel, pads, play, smartLife)
+                Actions(panel, pads, play, scenes, smartLife)
             }
             if (wide) {
                 Row(Modifier.weight(1f).padding(top = 8.dp)) {
@@ -177,7 +177,7 @@ private fun Status(panel: Panel, settings: () -> Unit) {
 }
 
 @Composable
-private fun Actions(panel: Panel, pads: Int, play: () -> Unit, smartLife: () -> Unit) {
+private fun Actions(panel: Panel, pads: Int, play: () -> Unit, scenes: () -> Unit, smartLife: () -> Unit) {
     val state = panel.state
     val pc = state.pc
     val enabled = !panel.busy && !panel.waiting
@@ -228,7 +228,12 @@ private fun Actions(panel: Panel, pads: Int, play: () -> Unit, smartLife: () -> 
                 }
             }
         }
-        Shortcut(Symbol.Plug, "Smart Life", "Manage plugs", enabled, true, smartLife)
+        Shortcut(Symbol.Plug, "Tap-to-Run", "Smart Life scenes", enabled, click = scenes)
+        TextButton(smartLife, Modifier.align(Alignment.CenterHorizontally), enabled = enabled) {
+            Text("Open Smart Life")
+            Spacer(Modifier.width(8.dp))
+            Glyph(Symbol.External, 16, ash)
+        }
         if (games) {
             val devices = when (pads) {
                 0 -> "No controllers connected"
