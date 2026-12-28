@@ -40,6 +40,21 @@ To disable the service, run `systemctl --user disable --now limaboot.service` an
 
 ## Windows 11
 
+### Install at sign-in
+
+The [Windows installer](../agent/windows.ps1) requires PowerShell, Python 3.10+ with the py launcher, and a signed-in Tailscale client. Run it from the project root as the Windows desktop user. Use a private terminal for pairing.
+
+```powershell
+.\agent\windows.ps1 -Mode Install
+.\agent\windows.ps1 -Mode Pair
+```
+
+The default installation is read-only. To enable shutdown, add `-EnablePower` when installing. Add `-BootControl` only with a verified absolute path to the local executable described below. The script creates a limited interactive task for the current user, protects the key with Windows DPAPI, checks the loopback service, and publishes the private endpoint. It starts at user sign-in. Tailscale unattended mode alone does not start the task before sign-in.
+
+To remove the task and its configuration, run `.\agent\windows.ps1 -Mode Uninstall`. Inspect any existing Serve configuration first. Windows setup still needs to be tested on the target OS.
+
+### Foreground test without installation
+
 Use a separate key and a separate Tailscale device. From PowerShell in the project root, start in read-only mode.
 
 ```powershell
