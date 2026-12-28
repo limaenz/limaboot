@@ -5,7 +5,7 @@ plugins {
 }
 
 android {
-    namespace = "br.dev.estacao"
+    namespace = "dev.lima.limaboot"
     compileSdk = 36
     defaultConfig {
         applicationId = "br.dev.estacao"

@@ -1,4 +1,4 @@
-package br.dev.estacao
+package dev.lima.limaboot
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*

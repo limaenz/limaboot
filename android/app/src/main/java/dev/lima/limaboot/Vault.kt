@@ -1,4 +1,4 @@
-package br.dev.estacao
+package dev.lima.limaboot
 
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
@@ -12,6 +12,7 @@ import javax.crypto.spec.GCMParameterSpec
 import org.json.JSONObject
 
 class Vault(context: Context) {
+    // Keep existing encrypted settings readable across in-place upgrades.
     private val preferences = context.getSharedPreferences("estacao", Context.MODE_PRIVATE)
     private val alias = "estacao-v1"
 

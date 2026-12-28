@@ -1,4 +1,4 @@
-package br.dev.estacao
+package dev.lima.limaboot
 
 import android.app.ActivityOptions
 import android.app.Application

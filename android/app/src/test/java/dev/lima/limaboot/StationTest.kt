@@ -1,4 +1,4 @@
-package br.dev.estacao
+package dev.lima.limaboot
 
 import org.json.JSONObject
 import org.junit.Assert.*

@@ -8,11 +8,14 @@
     <application android:label="limaboot" android:allowBackup="false" android:fullBackupContent="false"
         android:dataExtractionRules="@xml/backup_rules" android:usesCleartextTraffic="false"
         android:icon="@drawable/limaboot" android:theme="@style/Limaboot">
-        <activity android:name=".MainActivity" android:exported="true" android:resizeableActivity="true" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden">
+        <activity android:name="dev.lima.limaboot.MainActivity" android:exported="false" android:resizeableActivity="true" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"/>
+        <!-- Preserve existing launcher shortcuts across the package migration. -->
+        <activity-alias android:name="${applicationId}.MainActivity"
+            android:targetActivity="dev.lima.limaboot.MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
-        </activity>
+        </activity-alias>
     </application>
 </manifest>

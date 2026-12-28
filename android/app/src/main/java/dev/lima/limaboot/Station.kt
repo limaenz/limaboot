@@ -1,4 +1,4 @@
-package br.dev.estacao
+package dev.lima.limaboot
 
 import java.io.IOException
 import java.util.concurrent.TimeUnit
