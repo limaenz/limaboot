@@ -1,0 +1,226 @@
+package br.dev.estacao
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role as ButtonRole
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import java.time.OffsetDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+
+fun Modifier.glass() = clip(RoundedCornerShape(22.dp))
+    .background(Brush.linearGradient(listOf(Color.White.copy(alpha = .095f), Color.White.copy(alpha = .043f))))
+    .border(1.dp, hairline, RoundedCornerShape(22.dp))
+
+@Composable
+fun RoundControl(icon: Symbol, label: String, enabled: Boolean = true, click: () -> Unit) {
+    Box(Modifier.size(48.dp).clip(CircleShape).background(Color.White.copy(alpha = .055f))
+        .border(1.dp, hairline, CircleShape)
+        .clickable(enabled = enabled, role = ButtonRole.Button, onClickLabel = label, onClick = click)
+        .semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
+        Glyph(icon, 21, if (enabled) Color.White else steel)
+    }
+}
+
+@Composable
+private fun Shortcut(icon: Symbol, title: String, detail: String, enabled: Boolean, external: Boolean = false,
+                     click: () -> Unit) {
+    Row(Modifier.fillMaxWidth().glass().clickable(enabled = enabled, role = ButtonRole.Button, onClick = click)
+        .heightIn(min = 82.dp).padding(horizontal = 21.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+        Glyph(icon, 27, if (enabled) Color.White else steel)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, fontSize = 18.sp, fontWeight = FontWeight.Medium,
+                color = if (enabled) Color.White else steel)
+            Text(detail, fontSize = 14.sp, color = ash, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        if (external) Glyph(Symbol.External, 19, ash)
+    }
+}
+
+@Composable
+fun Section(title: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text(title, fontSize = 11.sp, letterSpacing = 2.sp, color = ash, fontWeight = FontWeight.Medium)
+        HorizontalDivider(Modifier.weight(1f))
+    }
+}
+
+@Composable
+fun Dashboard(panel: Panel, pads: Int, settings: () -> Unit, play: () -> Unit, smartLife: () -> Unit) {
+    val enabled = !panel.busy && !panel.waiting
+    BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
+        val wide = maxWidth >= 730.dp
+        val waveHeight = if (wide) 208.dp else (maxHeight * .28f).coerceIn(150.dp, 260.dp)
+        Column(Modifier.widthIn(max = if (wide) 1080.dp else 560.dp).fillMaxWidth().align(Alignment.TopCenter)
+            .verticalScroll(rememberScrollState()).padding(top = 14.dp, bottom = 22.dp)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp), verticalAlignment = Alignment.CenterVertically) {
+                Glyph(Symbol.Logo, 26)
+                Spacer(Modifier.width(11.dp))
+                Text("Estação", Modifier.weight(1f), fontSize = 23.sp, letterSpacing = (-.8).sp,
+                    fontWeight = FontWeight.SemiBold)
+                RoundControl(Symbol.Settings, "Conexões", enabled, settings)
+            }
+            val info = @Composable {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Signal(Modifier.fillMaxWidth().height(waveHeight))
+                    Status(panel, settings)
+                }
+            }
+            val controls = @Composable {
+                Actions(panel, pads, play, smartLife)
+            }
+            if (wide) {
+                Row(Modifier.padding(vertical = 30.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) { info() }
+                    Box(Modifier.weight(1f)) { controls() }
+                }
+            } else {
+                info()
+                Spacer(Modifier.height(38.dp))
+                controls()
+            }
+        }
+    }
+    panel.confirmation?.let { item ->
+        val dismiss = { panel.confirmation = null }
+        AlertDialog(onDismissRequest = dismiss, title = { Text(item.title) }, text = { Text(item.detail) },
+            confirmButton = { Button({ panel.confirm(item) }) { Text("Confirmar") } },
+            dismissButton = { TextButton(dismiss) { Text("Cancelar") } })
+    }
+}
+
+@Composable
+private fun Status(panel: Panel, settings: () -> Unit) {
+    val state = panel.state
+    val pc = state.pc
+    val title = when {
+        state.conflict -> "Dois sistemas ativos"
+        panel.waiting -> "Aguardando o PC"
+        pc != null -> pc.role.title
+        panel.config.isEmpty() -> "Modo manual"
+        panel.busy -> "Consultando…"
+        state.canStart -> "Tomadas desligadas"
+        panel.config.keys.all { it == Role.PLUGS } -> "Energia"
+        else -> "PC sem resposta"
+    }
+    val detail = when {
+        state.conflict -> "Confira os endereços em Conexões."
+        panel.waiting -> ""
+        pc?.streamPort == true -> "Porta de streaming ativa"
+        pc?.role == Role.WINDOWS -> "Confira o Rubylight"
+        pc?.role == Role.FEDORA -> "Trabalho e uso pessoal"
+        panel.config.isEmpty() -> "Conecte o PC para acompanhar o status."
+        else -> ""
+    }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(title, fontSize = 32.sp, lineHeight = 38.sp, letterSpacing = (-1.1).sp,
+            fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
+        if (detail.isNotEmpty()) Text(detail, Modifier.padding(top = 6.dp), fontSize = 15.sp,
+            textAlign = TextAlign.Center, color = ash)
+        if (panel.notice.isNotBlank()) Text(panel.notice, Modifier.padding(top = 8.dp), textAlign = TextAlign.Center)
+        state.errors.forEach { Text(it, fontSize = 13.sp, color = ash) }
+        Spacer(Modifier.height(20.dp))
+        if (panel.busy || panel.waiting) LinearProgressIndicator(Modifier.width(112.dp), trackColor = hairline)
+        if (panel.waiting) TextButton(panel::stopWatching) { Text("Parar") }
+        else if (panel.config.isEmpty()) {
+            Button(settings, Modifier.heightIn(min = 50.dp), enabled = !panel.busy) {
+                Glyph(Symbol.Plus, 18, Color.Black)
+                Spacer(Modifier.width(9.dp))
+                Text("Conectar PC", fontSize = 16.sp)
+            }
+        } else {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+                Button(panel::refresh, enabled = !panel.busy) {
+                    Glyph(Symbol.Refresh, 16, Color.Black)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Atualizar")
+                }
+                if (pc == null && !state.conflict && panel.config.keys.any { it != Role.PLUGS })
+                    TextButton({ panel.watch() }, enabled = !panel.busy) { Text("Aguardar boot") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Actions(panel: Panel, pads: Int, play: () -> Unit, smartLife: () -> Unit) {
+    val state = panel.state
+    val pc = state.pc
+    val enabled = !panel.busy && !panel.waiting
+    val games = pc?.role != Role.FEDORA && !state.conflict
+    Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (pc != null && pc.actions.isNotEmpty()) {
+            Section("SISTEMA")
+            if ("switch" in pc.actions) {
+                val goal = if (pc.role == Role.FEDORA) "Windows" else "Fedora"
+                Shortcut(Symbol.Refresh, "Trocar para $goal", "Reiniciar computador", enabled) {
+                    panel.confirmation = Confirmation(pc, "switch", "Reiniciar para $goal?",
+                        "Salve seu trabalho. A sessão atual será encerrada.", "")
+                }
+            }
+            if ("shutdown" in pc.actions) {
+                Shortcut(Symbol.Power, "Desligar " + pc.role.title, "Manter a tomada ligada", enabled) {
+                    panel.confirmation = Confirmation(pc, "shutdown", "Desligar o computador?",
+                        "Salve a sessão. A tomada continuará energizada.", "")
+                }
+            }
+        }
+        state.hub?.let { hub ->
+            Section("TOMADAS")
+            hub.plugs.forEach { (room, plug) ->
+                val name = if (room == "sala") "Sala" else "Escritório"
+                val relay = when (plug.relay) { "on" -> "Ligada"; "off" -> "Desligada"; else -> "Sem leitura" }
+                val time = runCatching {
+                    OffsetDateTime.parse(plug.updated).atZoneSameInstant(ZoneId.systemDefault())
+                        .format(DateTimeFormatter.ofPattern("dd/MM HH:mm:ss"))
+                }.getOrDefault("sem horário")
+                Row(Modifier.fillMaxWidth().glass().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("$name · $relay", fontWeight = FontWeight.Medium)
+                        Text((plug.watts?.let { "$it W" } ?: "Sem potência") + " · " + time, color = ash, fontSize = 13.sp)
+                    }
+                    if (state.canStart) Button({
+                        panel.confirmation = Confirmation(hub, "power_on", "Ligar em $name?",
+                            "Confirme o cômodo em que o PC está conectado.", room)
+                    }, enabled = enabled) { Text("Ligar") }
+                }
+            }
+        }
+        Section("ATALHOS")
+        if (games) {
+            Shortcut(Symbol.Pad, "Nightjar", if (panel.hostName.isBlank()) "Abrir biblioteca" else
+                "Desktop  ·  " + panel.hostName, enabled, true, play)
+            if (Role.WINDOWS in panel.config && pc?.streamPort != true && enabled) {
+                OutlinedButton({ panel.watch(Role.WINDOWS, playWhenReady = true) }, Modifier.fillMaxWidth()) {
+                    Text("Aguardar Windows e jogar")
+                }
+            }
+        }
+        Shortcut(Symbol.Plug, "Smart Life", "Gerenciar tomadas", enabled, true, smartLife)
+        if (games) {
+            val devices = when (pads) {
+                0 -> "Nenhum controle conectado"
+                1 -> "1 controle conectado"
+                else -> "$pads controles conectados"
+            }
+            Text(devices, Modifier.fillMaxWidth().padding(top = 12.dp), textAlign = TextAlign.Center,
+                fontSize = 13.sp, color = steel)
+        }
+    }
+}

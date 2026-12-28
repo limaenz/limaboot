@@ -1,0 +1,99 @@
+package br.dev.estacao
+
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONObject
+
+enum class Role(val id: String, val title: String) {
+    WINDOWS("windows", "Windows 11"), FEDORA("fedora", "Fedora"), PLUGS("tomadas", "Tomadas")
+}
+
+data class Access(val url: String = "", val key: String = "") {
+    fun valid(): Boolean {
+        if (url.isEmpty()) return key.isEmpty()
+        val parsed = url.toHttpUrlOrNull() ?: return false
+        return parsed.isHttps && parsed.host.endsWith(".ts.net") &&
+            parsed.username.isEmpty() && parsed.password.isEmpty() && parsed.encodedPath == "/" &&
+            parsed.query == null && parsed.fragment == null && key.matches(Regex("[A-Za-z0-9]{32,128}"))
+    }
+}
+
+data class Plug(val relay: String, val watts: Double?, val updated: String)
+data class Host(
+    val role: Role,
+    val instance: String,
+    val actions: Set<String>,
+    val streamPort: Boolean,
+    val plugs: Map<String, Plug>
+)
+data class Snapshot(val hosts: List<Host> = emptyList(), val errors: List<String> = emptyList()) {
+    private val computers = hosts.filter { it.role != Role.PLUGS }
+    val pc = computers.singleOrNull()
+    val conflict = computers.size > 1
+    val hub = hosts.find { it.role == Role.PLUGS }
+    val canStart = computers.isEmpty() && hub != null && "power_on" in hub.actions &&
+        hub.plugs.size == 2 && hub.plugs.values.all { it.relay == "off" }
+}
+
+fun parseHost(role: Role, raw: JSONObject): Host {
+    require(raw.getString("role") == role.id)
+    val actions = raw.getJSONArray("actions")
+    val plugs = if (role == Role.PLUGS) {
+        listOf("sala", "escritorio").associateWith { room ->
+            val plug = raw.getJSONObject("plugs").getJSONObject(room)
+            Plug(plug.getString("relay"), plug.optString("watts").toDoubleOrNull(), plug.getString("updated"))
+        }
+    } else emptyMap()
+    return Host(role, raw.getString("instance"), (0 until actions.length()).map { actions.getString(it) }.toSet(),
+        raw.optBoolean("streamPort"), plugs)
+}
+
+object Station {
+    private val client = OkHttpClient.Builder().followRedirects(false).retryOnConnectionFailure(false)
+        .connectTimeout(4, TimeUnit.SECONDS).callTimeout(9, TimeUnit.SECONDS).build()
+
+    private fun request(access: Access, body: JSONObject? = null): JSONObject {
+        require(access.valid() && access.url.isNotEmpty())
+        val path = if (body == null) "/status" else "/action"
+        val request = Request.Builder().url(access.url.trimEnd('/') + path)
+            .header("Authorization", "Bearer " + access.key)
+        if (body != null) request.post(body.toString().toRequestBody("application/json".toMediaType()))
+        client.newCall(request.build()).execute().use {
+            if (!it.isSuccessful) throw IOException("HTTP " + it.code)
+            return JSONObject(it.body!!.string())
+        }
+    }
+
+    suspend fun read(config: Map<Role, Access>): Snapshot = coroutineScope {
+        val pending = config.filterValues { it.url.isNotEmpty() }.mapValues { (role, access) ->
+            async(Dispatchers.IO) { runCatching { parseHost(role, request(access)) } }
+        }
+        val results = pending.mapValues { it.value.await() }
+        val errors = results.mapNotNull { (role, result) ->
+            val error = result.exceptionOrNull() ?: return@mapNotNull null
+            val reason = when (error.message) {
+                "HTTP 401" -> "chave rejeitada"
+                "HTTP 502" -> "falha da integração"
+                else -> if (error is IOException) "sem resposta" else "resposta inválida"
+            }
+            role.title + " · " + reason
+        }
+        Snapshot(results.values.mapNotNull { it.getOrNull() }, errors)
+    }
+
+    suspend fun send(access: Access, host: Host, action: String, room: String) = withContext(Dispatchers.IO) {
+        require(action in host.actions)
+        val body = JSONObject().put("instance", host.instance).put("action", action)
+        if (action == "power_on") body.put("room", room)
+        check(request(access, body).getBoolean("accepted"))
+    }
+}

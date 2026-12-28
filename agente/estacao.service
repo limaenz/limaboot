@@ -1,0 +1,15 @@
+[Unit]
+Description=Estação pessoal
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+EnvironmentFile=%h/.config/estacao/fedora.env
+ExecStart=/usr/bin/python3 -I %h/.local/lib/estacao/estacao.py
+Restart=on-failure
+RestartSec=10
+UMask=0077
+
+[Install]
+WantedBy=graphical-session.target
