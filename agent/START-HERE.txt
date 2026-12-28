@@ -21,7 +21,15 @@ An unknown value means the check could not decide. A listener on port 47989
 does not prove streaming works. An existing folder or port conflict needs
 review before installation. Leave existing services and firewall rules alone.
 
-Optional, after review
-The Windows installer (windows.ps1) and service (limaboot.py) are included
-for later use. They are not run by the check. Never share the pairing key.
+Install on the dual-boot desktop after review
+If you have a working BootControl - Fedora scheduled task, Tailscale and
+the bundled Python ZIP, run setup-dual-boot.cmd as the desktop user.
+Choose Y to install. The program checks the archive and task, enables
+shutdown and the existing Fedora restart task, and shows pairing details.
+On Android open limaboot > Connections > Windows 11. Enter the URL and
+key in private, save, and check Windows status. Never share the key.
+The setup does not perform a restart or shutdown. The embedded runtime
+does not need a system Python launcher. Leave the inner Python ZIP intact.
+If you see an error, keep the message private and check the installation
+before trying again. Do not disable security protections.
 See https://github.com/limaenz/limaboot/blob/main/docs/agents.md

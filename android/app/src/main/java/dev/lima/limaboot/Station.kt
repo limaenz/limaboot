@@ -56,6 +56,14 @@ data class Host(
     val challenge: String? = null,
     val needsUpdate: Boolean = false
 )
+data class ShutdownReview(val system: Role, val lastRoom: String?, val accepted: Boolean) {
+    fun guidance(status: Snapshot): String = when {
+        status.pc != null || status.conflict -> "A computer is still responding. Leave the plug on."
+        !accepted -> "The request was not confirmed. Leave the plug on and check the computer."
+        else -> "Offline does not mean off. Verify a full shutdown and check the correct plug in Smart Life. If unsure, leave it on."
+    }
+}
+
 data class Snapshot(val hosts: List<Host> = emptyList(), val errors: List<String> = emptyList(),
                     val checkedAt: Instant = Instant.now()) {
     private val computers = hosts.filter { it.role != Role.PLUGS }
@@ -63,6 +71,19 @@ data class Snapshot(val hosts: List<Host> = emptyList(), val errors: List<String
     val conflict = computers.size > 1
     val hub = hosts.find { it.role == Role.PLUGS }
     val telemetry = hub ?: pc?.takeIf { it.plugs.isNotEmpty() }
+    fun shutdownReview(accepted: Boolean): ShutdownReview? {
+        val computer = pc ?: return null
+        val relays = telemetry?.plugs.orEmpty()
+        val room = if (relays.keys == setOf("office", "living_room")) {
+            when (relays["office"]?.relay to relays["living_room"]?.relay) {
+                "on" to "off" -> "Office"
+                "off" to "on" -> "Living room"
+                else -> null
+            }
+        } else null
+        return ShutdownReview(computer.role, room, accepted)
+    }
+
     fun verifiedTarget(original: Host, action: String, room: String): Host? {
         val target = when (action) {
             "power_on" -> hub?.takeIf { canStart && room in it.plugs }

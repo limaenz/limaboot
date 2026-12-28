@@ -63,6 +63,14 @@ On a dual-boot PC, a session hosted on Fedora stops during a Windows boot. Keep 
 
 The check uses Windows PowerShell. It reports local prerequisites and possible conflicts without testing a stream or changing settings. The PowerShell payload can be tested with `pwsh -NoProfile -File agent/test-windows-check.ps1` using simulated Tailscale and Python output. A live Windows run is still required to verify the batch wrapper and the actual machine.
 
+### Optional dual-boot installer for Windows x64
+
+This option requires a pre-existing, trusted **BootControl - Fedora** scheduled task in the root task folder. It must start the local BootControl PowerShell script with the Fedora target. The installer checks its action and uses the existing task without modifying it. Check that your desktop user can start it. Task submission alone cannot prove that the next boot succeeded.
+
+Place the official [Python 3.13.17 embeddable package for Windows x64](https://www.python.org/downloads/release/python-31317/) next to the scripts as `python-3.13.17-embed-amd64.zip`. Leave the archive intact. Run `setup-dual-boot.cmd` as the regular desktop user. This verifies the pinned SHA-256 and installs an isolated runtime. When all execution policy scopes are undefined, the wrapper selects RemoteSigned for these processes only. It does not change system or user policy. Do not bypass a policy block.
+
+The wrapper selects `-PortablePython -EnablePower -UseFedoraTask` and then runs pairing privately. It enables both shutdown and switching. For a read-only installation, use the commands below with `-PortablePython` on the Install command if needed. Keep pairing output off shared screens.
+
 ### Install at sign-in
 
 The [Windows installer](../agent/windows.ps1) requires PowerShell, Python 3.10+ with the py launcher, and a signed-in Tailscale client. Run it from the project root as the Windows desktop user. Use a private terminal for pairing.
@@ -89,7 +97,7 @@ py -3 -I agent/limaboot.py
 
 Run the same Serve command on Windows after checking the port. Add its own URL under **Connections → Windows 11**. Check [unattended mode](https://tailscale.com/docs/how-to/run-unattended) if Tailscale must be available before sign-in. The local Rubylight port defaults to 47989 and can be changed with `LIMABOOT_STREAM_PORT`. An open port does not prove a successful video handshake.
 
-In active mode the shutdown command is `shutdown.exe /s /t 0`. Switching to Fedora requires a trusted local executable in `LIMABOOT_BOOTCONTROL` that accepts the argument `fedora` and performs the complete transition.
+In active mode the shutdown command is `shutdown.exe /s /t 0`. As an alternative to the fixed scheduled task, switching to Fedora requires a trusted local executable in `LIMABOOT_BOOTCONTROL` that accepts the argument `fedora` and performs the complete transition.
 
 ## Read-only telemetry on Fedora
 

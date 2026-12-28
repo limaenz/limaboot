@@ -48,6 +48,13 @@ class Panel(application: Application) : AndroidViewModel(application) {
         private set
     var launchDesktop by mutableStateOf(false)
         private set
+    var shutdownReview by mutableStateOf<ShutdownReview?>(null)
+        private set
+
+    fun dismissReview() {
+        shutdownReview = null
+    }
+
     var confirmation by mutableStateOf<Confirmation?>(null)
     private var desktopDeadline = 0L
     private var monitor: Job? = null
@@ -76,6 +83,7 @@ class Panel(application: Application) : AndroidViewModel(application) {
         preferences.edit { putString("nightjar", hostName) }
         config = values.filterValues { it.url.isNotEmpty() }
         state = Snapshot()
+        dismissReview()
         refresh()
         return true
     }
@@ -114,12 +122,14 @@ class Panel(application: Application) : AndroidViewModel(application) {
                     notice = "Status changed. Check your PC."
                     return@launch
                 }
+                if (item.action == "shutdown") shutdownReview = fresh.shutdownReview(false)
                 Station.send(config.getValue(target.role), target, item.action, item.room)
                 notice = "Request accepted. Waiting for an update."
                 if (item.action == "shutdown") {
+                    shutdownReview = fresh.shutdownReview(true)
                     delay(2500)
                     state = Station.read(config)
-                    notice = "Shutdown requested. Verify the PC is off before disconnecting power."
+                    notice = ""
                 } else {
                     val goal = when (item.host.role) {
                         Role.FEDORA -> Role.WINDOWS
@@ -131,7 +141,7 @@ class Panel(application: Application) : AndroidViewModel(application) {
                     else notice = "Request accepted. Connect the " + targetRole.title + " service to track startup."
                 }
             } catch (_: Exception) {
-                notice = "Request unconfirmed. Refresh before trying again."
+                notice = if (shutdownReview == null) "Request unconfirmed. Refresh before trying again." else ""
                 state = Station.read(config)
             } finally {
                 busy = false

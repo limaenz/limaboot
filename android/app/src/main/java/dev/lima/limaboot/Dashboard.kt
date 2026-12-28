@@ -169,7 +169,7 @@ private fun Status(panel: Panel, settings: () -> Unit) {
                     Spacer(Modifier.width(8.dp))
                     Text("Refresh")
                 }
-                if (pc == null && !state.conflict && Role.WINDOWS in panel.config)
+                if (pc == null && !state.conflict && panel.shutdownReview == null && Role.WINDOWS in panel.config)
                     TextButton({ panel.watch(Role.WINDOWS) }, enabled = !panel.busy) { Text("Wait for Windows") }
             }
         }
@@ -181,8 +181,24 @@ private fun Actions(panel: Panel, pads: Int, play: () -> Unit, scenes: () -> Uni
     val state = panel.state
     val pc = state.pc
     val enabled = !panel.busy && !panel.waiting
-    val games = pc?.role != Role.FEDORA && !state.conflict
+    val review = panel.shutdownReview
+    val games = pc?.role != Role.FEDORA && !state.conflict && review == null
     Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (review != null) {
+            Section("SHUTDOWN CHECK")
+            Column(Modifier.fillMaxWidth().glass().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(review.system.title + if (review.accepted) " · Shutdown requested" else " · Shutdown unconfirmed",
+                    fontWeight = FontWeight.Medium)
+                review.lastRoom?.let { Text("Last powered plug: $it", color = ash) }
+                Text(review.guidance(state))
+                Text("A low-power alert can also mean sleep. Turn off the plug manually only after verification.", color = ash)
+                FlowRow {
+                    Button(smartLife, enabled = enabled) { Text("Check Smart Life") }
+                    TextButton(panel::dismissReview, enabled = enabled) { Text("Dismiss") }
+                }
+            }
+            return@Column
+        }
         if (pc != null && pc.actions.isNotEmpty()) {
             Section("SYSTEM")
             if ("switch" in pc.actions) {
@@ -193,9 +209,9 @@ private fun Actions(panel: Panel, pads: Int, play: () -> Unit, scenes: () -> Uni
                 }
             }
             if ("shutdown" in pc.actions) {
-                Shortcut(Symbol.Power, "Shut down " + pc.role.title, "Keep the plug powered", enabled) {
+                Shortcut(Symbol.Power, "Shut down " + pc.role.title, "Review the plug afterward", enabled) {
                     panel.confirmation = Confirmation(pc, "shutdown", "Shut down this PC?",
-                        "Save your work. The plug will stay on.", "")
+                        "Save your work. The plug stays on. Check for a full shutdown before turning it off in Smart Life.", "")
                 }
             }
         }

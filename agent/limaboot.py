@@ -63,7 +63,10 @@ def commands_for(system):
         commands = {"shutdown": [str(Path(os.environ["SystemRoot"]) / "System32/shutdown.exe"), "/s", "/t", "0"]}
         # Use only a trusted executable that performs the full boot transition.
         path = os.getenv("LIMABOOT_BOOTCONTROL")
-        if path and Path(path).is_absolute() and Path(path).is_file() and path.lower().endswith(".exe"):
+        if os.environ.get("LIMABOOT_FEDORA_TASK") == "1":
+            commands["switch"] = [str(Path(os.environ["SystemRoot"]) / "System32/schtasks.exe"),
+                                  "/Run", "/TN", r"\BootControl - Fedora"]
+        elif path and Path(path).is_absolute() and Path(path).is_file() and path.lower().endswith(".exe"):
             commands["switch"] = [path, "fedora"]
         return commands
     return {}

@@ -138,6 +138,16 @@ class TestService(unittest.TestCase):
                 self.assertEqual(self.call(self.action(action, room="unknown"))[0], 409)
                 request.assert_not_called()
 
+    @patch.dict("os.environ", {"SystemRoot": "C:/Windows", "LIMABOOT_FEDORA_TASK": "1"}, clear=True)
+    @patch("limaboot.subprocess.run")
+    def test_windows_task_is_fixed(self, run):
+        self.server.station = Station("windows", commands_for("windows"))
+        with patch("limaboot.socket.create_connection", side_effect=OSError):
+            body = dict(self.server.station.status(), action="switch", task="other")
+        self.assertEqual(self.call(body)[0], 202)
+        self.assertEqual(run.call_args.args[0][1:], ["/Run", "/TN", r"\BootControl - Fedora"])
+        self.assertTrue(run.call_args.args[0][0].endswith("schtasks.exe"))
+
     @patch.dict("os.environ", {"SystemRoot": "C:/Windows"}, clear=True)
     def test_unconfigured_windows(self):
         commands = commands_for("windows")

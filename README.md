@@ -27,6 +27,12 @@ The [Android widget host](https://developer.android.com/develop/ui/views/appwidg
 
 This path needs a signed-in Smart Life app with a compatible scene widget and connectivity to your plugs. It needs no desktop service or VPS. An ON command does not restart a computer whose plug is already on. Never disconnect power on the basis of a timeout or an old reading.
 
+## After shutdown
+
+A shutdown request leaves the relay powered. The phone shows **Shutdown check** with the last powered room if only one plug was on. **Check Smart Life** opens the provider app for a manual check. If a computer is still responding, an update is in progress, or the outcome is uncertain, leave power connected.
+
+An optional Smart Life automation can send a **Message Center** alert when power drops below a threshold. Choose the threshold after measuring your own desktop. A low reading can also mean sleep or a restart. Only switch off the correct outlet manually after independently verifying full shutdown. Never use a timer, an unreachable host, or low wattage alone to cut power.
+
 ## How it works
 
 - **Windows 11** is the default in GRUB. The app can wait for the Windows service and the local Rubylight port before launching Nightjar. Nightjar handles the connection and streaming.
@@ -53,7 +59,7 @@ The debug APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`.
 
 ## Project status
 
-Experimental version 0.5.0. Portrait and landscape were checked on a Galaxy S25 FE. Fedora status and both Tuya relay states were verified on the phone. A Smart Life scene turned on an unloaded test plug from inside limaboot. A cold start with the PC connected, live dual-boot transitions, a full Windows stream, and external controllers on DeX still need hardware verification.
+Experimental version 0.6.0. Portrait and landscape were checked on a Galaxy S25 FE. Fedora status and both Tuya relay states were verified on the phone. A Smart Life scene turned on an unloaded test plug from inside limaboot. A cold start with the PC connected, live dual-boot transitions, a full Windows stream, and external controllers on DeX still need hardware verification.
 
 ## Contributing
 

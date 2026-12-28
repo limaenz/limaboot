@@ -16,6 +16,27 @@ class StationTest {
         assertFalse(sceneProvider("com.tuya.smartlife", receiver + "Other"))
     }
 
+    @Test fun aShutdownNeverInfersPowerLossFromConnectivity() {
+        val before = Snapshot(listOf(fedora, hub("on")))
+        val review = before.shutdownReview(true)!!
+        assertEquals("Office", review.lastRoom)
+        assertTrue(review.guidance(before).contains("still responding"))
+        assertTrue(review.guidance(Snapshot()).contains("Offline does not mean off"))
+        assertTrue(before.shutdownReview(false)!!.guidance(Snapshot()).contains("not confirmed"))
+        assertNull(Snapshot(listOf(fedora, windows)).shutdownReview(true))
+    }
+
+    @Test fun unknownRelaysNeverIdentifyThePlug() {
+        assertNull(Snapshot(listOf(windows)).shutdownReview(true)!!.lastRoom)
+        for (state in listOf("off", "unavailable")) {
+            assertNull(Snapshot(listOf(windows, hub(state))).shutdownReview(true)!!.lastRoom)
+        }
+        val both = hub("on").plugs.mapValues { it.value.copy(relay = "on") }
+        assertNull(Snapshot(listOf(windows.copy(plugs = both))).shutdownReview(true)!!.lastRoom)
+        val living = both + ("office" to both.getValue("office").copy(relay = "off"))
+        assertEquals("Living room", Snapshot(listOf(fedora.copy(plugs = living))).shutdownReview(true)!!.lastRoom)
+    }
+
     @Test fun windowSizes() {
         assertFalse(useColumns(384f, 820f))
         assertTrue(useColumns(820f, 384f))
