@@ -89,6 +89,7 @@ internal fun Console(window: Window, panel: Panel, pads: Int, active: Boolean, s
             }
             Text(panel.hostName.ifEmpty { "Nightjar" }, fontSize = 32.sp, lineHeight = 38.sp,
                 fontWeight = FontWeight.Medium)
+            if (!playing) DependencyStatus()
             if (panel.notice.isNotEmpty()) Text(panel.notice, color = ash)
             if (supported && !allowed) Text("Allow Do Not Disturb to silence calls and notifications. Media and alarms stay on.", color = ash)
             if (playing) Text("Gaming on · Media and alarms allowed", color = ash)
@@ -135,3 +136,16 @@ internal fun docked(secondary: Boolean, landscape: Boolean, controllers: Int, ho
     secondary && landscape && controllers > 0 && host.isNotBlank()
 
 internal fun Snapshot.readyForDesktop() = pc?.role == Role.WINDOWS && pc.streamPort && errors.isEmpty()
+
+@Composable
+internal fun DependencyStatus() {
+    if (Installer.status.isNotEmpty()) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (Installer.running) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+            AnimatedContent(Installer.status, Modifier.weight(1f), label = "Dependencies") {
+                Text(it, color = ash)
+            }
+            if (Installer.running && !Installer.committed) TextButton(Installer::skip) { Text("Skip") }
+        }
+    } else if (Installer.permissionNeeded) Text("Allow Nightjar updates in Connections.", color = ash)
+}

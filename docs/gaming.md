@@ -35,6 +35,13 @@ Configure these in Nightjar once. The launch shortcut does not write client pref
 
 ## Updates
 
-On a non-metered network, after three seconds on an idle dashboard outside the docked setup, limaboot checks GitHub for a stable Android release at most once per day. GitHub sees the connection IP. No pairing data is sent. A link appears only for a newer stable APK. Nightjar retains its own update flow. Android may require approval. There is no silent installer or update service running during play.
+Use the official standalone Nightjar APK. In **Connections**, choose **Enable automatic Nightjar updates**. Allow limaboot as an installation source. For a standalone, single-APK installation with no recorded installer, setup resubmits the installed signed APK to Android without uninstalling it. Confirm the Nightjar update if prompted. Do not use this setup to migrate a store-managed installation.
+
+Android grants installation-source access to the entire limaboot app. Only enable it for a build you trust. To revoke it, disable limaboot under Android Settings → Install unknown apps. The updater only accepts the pinned Nightjar signer and package. A new signing key needs review and a new limaboot build.
+
+- **Checking dependencies…** checks the official GitHub release on an unmetered network. A successful check is cached for 24 hours. GitHub sees the connection IP. No pairing information is sent.
+- **Updating dependencies…** prepares the stable APK and verifies its published size, SHA-256 digest, package, signing certificate, version name and increasing version code. Android performs the final installation. **Skip** cancels preparation before submission.
+- A daily Android job can prefetch while charging, idle and on an unmetered network. Android can delay this job. Opening the dashboard also checks for a due update. Installation runs during the app launch flow, outside a limaboot gaming session. A queued DeX launch rechecks Rubylight afterward.
+- Android 12 and later can accept a [request to update without interaction](https://developer.android.com/reference/android/content/pm/PackageInstaller.SessionParams#setRequireUserAction(int)). Android retains the final decision. When approval is required, limaboot presents the system installer. Failure or cancellation leaves the existing client available.
 
 Dependabot checks the Gradle project weekly. Review compatibility, run the build and tests, and retest the launch shortcut before accepting updates. Bundled libraries change when a new limaboot APK is built and installed.

@@ -15,7 +15,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 @Composable
-fun Connections(panel: Panel, close: () -> Unit) {
+fun Connections(panel: Panel, close: () -> Unit, enableUpdates: () -> Unit) {
     var values by remember { mutableStateOf(panel.config) }
     var host by remember { mutableStateOf(panel.hostName) }
     var title by remember { mutableStateOf(panel.gameTitle) }
@@ -60,6 +60,11 @@ fun Connections(panel: Panel, close: () -> Unit) {
         val shortcuts: @Composable ColumnScope.() -> Unit = {
             pairing()
             Section("NIGHTJAR")
+            val context = androidx.compose.ui.platform.LocalContext.current
+            DependencyStatus()
+            if (!Installer.running && !context.managesClient()) {
+                TextButton(enableUpdates) { Text("Enable automatic Nightjar updates") }
+            }
             OutlinedTextField(host, { host = it.take(128) }, Modifier.fillMaxWidth(),
                 label = { Text("Paired PC name") }, singleLine = true,
                 supportingText = { Text("Leave blank to open the library.") })

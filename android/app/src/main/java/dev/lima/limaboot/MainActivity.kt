@@ -34,12 +34,11 @@ data class Confirmation(val host: Host, val action: String, val title: String, v
 
 class Panel(application: Application) : AndroidViewModel(application) {
     private val vault = Vault(application)
-    internal val preferences = application.getSharedPreferences("display", 0)
+    private val preferences = application.getSharedPreferences("display", 0)
     var hostName by mutableStateOf(preferences.getString("nightjar", "").orEmpty())
         private set
     var gameTitle by mutableStateOf(preferences.getString("gameTitle", "").orEmpty())
         private set
-    var update by mutableStateOf<String?>(null)
     var notice by mutableStateOf("")
     var config by mutableStateOf(runCatching { vault.load() }.getOrElse {
         notice = "Set up your connections again."
@@ -301,17 +300,40 @@ class MainActivity : ComponentActivity() {
     private var autoArmed by mutableStateOf(false)
     private var autoQueued by mutableStateOf(false)
 
+    private data class PlayRequest(val library: Boolean, val desktop: Boolean, val withoutSilence: Boolean)
+    private var pendingPlay by mutableStateOf<PlayRequest?>(null)
+    private var requestingAccess = false
+
+    private fun enableUpdates() {
+        if (packageManager.canRequestPackageInstalls()) {
+            Installer.resume(this, setup = !managesClient())
+            return
+        }
+        requestingAccess = true
+        if (runCatching {
+            startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                android.net.Uri.fromParts("package", packageName, null)))
+        }.isFailure) requestingAccess = false
+    }
+
     override fun onResume() {
         super.onResume()
         foreground = true
         syncGaming()
-        autoArmed = !settings && !console && !gaming.pending
+        autoArmed = !settings && !console && !gaming.pending && pendingPlay == null
         if (autoArmed) panel.refresh()
+        if (!gaming.pending && !Installer.running) {
+            if (requestingAccess && packageManager.canRequestPackageInstalls()) enableUpdates()
+            else if (!settings && !console) Installer.resume(this)
+        }
+        requestingAccess = false
     }
 
     override fun onPause() {
         autoQueued = false
         autoArmed = false
+        Installer.pause()
+        if (!Installer.committed) pendingPlay = null
         foreground = false
         panel.leaveDashboard()
         super.onPause()
@@ -330,6 +352,10 @@ class MainActivity : ComponentActivity() {
         autoArmed = false
         autoQueued = false
         if (!foreground) return
+        if (Installer.running && !gaming.pending) {
+            pendingPlay = PlayRequest(library, desktop, withoutSilence = false)
+            return
+        }
         console = true
         panel.leaveDashboard()
         panel.notice = ""
@@ -360,7 +386,11 @@ class MainActivity : ComponentActivity() {
 
     private fun play(library: Boolean = false, resume: Boolean = false, desktop: Boolean = false) {
         if (!foreground) return
-        val client = "com.butterpollo.client"
+        if (Installer.running) {
+            pendingPlay = PlayRequest(library, desktop, withoutSilence = true)
+            return
+        }
+        val client = NIGHTJAR_PACKAGE
         val target = streamTarget(panel.hostName, if (desktop) "Desktop" else panel.gameTitle, library)
         val screen = window.decorView.display ?: return
         val options = ActivityOptions.makeBasic().setLaunchDisplayId(screen.displayId)
@@ -386,6 +416,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        runCatching { scheduleChecks() }
         setContent {
             MaterialTheme(colorScheme = stationColors) {
                 Surface(color = stationColors.background, modifier = Modifier.fillMaxSize()) {
@@ -423,12 +454,29 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     }
-                    val idle = foreground && !settings && !console && !dock && !panel.busy &&
-                        !panel.waiting && panel.confirmation == null && panel.shutdownReview == null
-                    LaunchedEffect(idle) {
-                        if (idle) {
-                            delay(3000)
-                            panel.update = availableUpdate(applicationContext, panel.preferences)
+                    LaunchedEffect(foreground, Installer.approval) {
+                        val request = Installer.approval
+                        if (foreground && request != null) {
+                            if (runCatching { startActivity(request) }.isFailure) Installer.failedApproval(this@MainActivity)
+                            Installer.approval = null
+                        }
+                    }
+                    LaunchedEffect(panel.confirmation, settings) {
+                        if (settings || panel.confirmation != null) pendingPlay = null
+                    }
+                    LaunchedEffect(foreground, Installer.running, pendingPlay) {
+                        val next = pendingPlay
+                        if (foreground && !Installer.running && next != null) {
+                            pendingPlay = null
+                            if ((!next.desktop || eligible) && !settings && panel.confirmation == null &&
+                                panel.shutdownReview == null && !panel.busy && !panel.waiting) {
+                                if (next.desktop) {
+                                    // Recheck Rubylight after a potentially long update.
+                                    autoQueued = true
+                                    panel.watch(Role.WINDOWS, play = true)
+                                } else if (next.withoutSilence) play(next.library)
+                                else toggleGaming(next.library)
+                            }
                         }
                     }
                     LaunchedEffect(foreground, panel.launchDesktop) {
@@ -450,15 +498,17 @@ class MainActivity : ComponentActivity() {
                         onDispose { window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
                     }
                     BackHandler(settings, close)
-                    if (settings) Connections(panel, close)
+                    if (settings) Connections(panel, close, ::enableUpdates)
                     else if (console) Console(window, panel, pads, foreground, gaming.supported, gaming.allowed,
                         inGame, needsCleanup, { toggleGaming(it) }, { play(it, resume = inGame) }) {
                         if (gaming.pending) moveTaskToBack(true)
                         else {
+                            pendingPlay = null
                             console = false
                             panel.refresh()
                         }
-                    } else Dashboard(panel, { panel.leaveDashboard(); settings = true }, { toggleGaming() }) {
+                    } else Dashboard(panel, { pendingPlay = null; panel.leaveDashboard(); settings = true }, { toggleGaming() }) {
+                        pendingPlay = null
                         autoArmed = false
                         panel.leaveDashboard()
                         panel.notice = ""
