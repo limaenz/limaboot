@@ -58,6 +58,22 @@ internal class Panel(application: Application) : AndroidViewModel(application), 
         role != Role.PLUGS && access.url.isNotBlank() && access.valid()
     }
 
+    private var connectingVpn = false
+
+    // Tailscale takes a few seconds to come up. Reading before that would offer the button again.
+    override fun connecting() {
+        connectingVpn = true
+        offerVpn = false
+        refresh()
+    }
+
+    private suspend fun awaitVpn() {
+        if (!connectingVpn) return
+        connectingVpn = false
+        notice = "Connecting Tailscale…"
+        kotlinx.coroutines.withTimeoutOrNull(15_000) { while (!vpnConnected()) delay(300) }
+    }
+
     override fun connectIntent() = Intent("com.tailscale.ipn.CONNECT_VPN").setPackage("com.tailscale.ipn")
 
     fun reloadLink() {
@@ -179,10 +195,12 @@ internal class Panel(application: Application) : AndroidViewModel(application), 
         busy = true
         viewModelScope.launch {
             try {
+                awaitVpn()
                 val seen = mutableListOf<Host>()
                 val result = read { host ->
-                    seen.add(host.copy(actions = emptySet()))
+                    seen.add(host)
                     // Keep the last timestamped reading visible while the other OS times out.
+                    // Controls stay in place but disabled, and every command verifies the PC again.
                     state = Snapshot(seen + listOfNotNull(state.hub), checkedAt = state.checkedAt)
                 }
                 publish(result)
@@ -208,7 +226,7 @@ internal class Panel(application: Application) : AndroidViewModel(application), 
         }
         backgroundRead?.cancel()
         busy = true
-        notice = ""
+        notice = "Checking PC…"
         viewModelScope.launch {
             if (!commands.tryLock()) {
                 busy = false
@@ -231,10 +249,7 @@ internal class Panel(application: Application) : AndroidViewModel(application), 
                     notice = "Status changed. Check your PC."
                     return@launch
                 }
-                if (item.action == "disconnect") {
-                    dismissReview()
-                    notice = ""
-                }
+                if (item.action == "disconnect") dismissReview()
                 if (item.action == "restart") {
                     val mapping = ids
                     notice = "Restarting outlet…"
@@ -258,6 +273,7 @@ internal class Panel(application: Application) : AndroidViewModel(application), 
                     note(Milestone.ON)
                 } else if (target.direct) {
                     val mapping = ids
+                    notice = if (item.action == "power_on") "Turning on the outlet…" else "Disconnecting outlet…"
                     if (item.action == "power_on") {
                         markBoot()
                         note(Milestone.POWER)
@@ -274,12 +290,14 @@ internal class Panel(application: Application) : AndroidViewModel(application), 
                     if (item.action == "disconnect") {
                         if (state.hub?.plugs?.get(item.room)?.relay == "off") {
                             dismissReview()
+                            notice = ""
                             note(Milestone.OFF)
                         } else notice = "Outlet change unconfirmed."
                         return@launch
                     }
                     note(Milestone.ON)
                 } else {
+                    notice = "Requesting restart…"
                     markBoot()
                     Station.send(config.getValue(target.role), target, item.action, item.room)
                     if (item.action == "switch") note(Milestone.SWITCH)

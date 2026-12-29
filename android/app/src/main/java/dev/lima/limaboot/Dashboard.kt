@@ -1,5 +1,6 @@
 package dev.lima.limaboot
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -40,6 +41,7 @@ internal interface DashboardPort {
     var confirmation: Confirmation?
     var notice: String
     fun connectIntent(): android.content.Intent
+    fun connecting()
     fun refresh()
     fun waitForPc()
     fun stopWatching()
@@ -62,6 +64,18 @@ fun RoundControl(icon: Symbol, label: String, enabled: Boolean = true, click: ()
     }
 }
 
+/** Takes the place of Refresh, so the header never moves. */
+@Composable
+private fun RoundProgress() {
+    Box(Modifier.size(48.dp).clip(CircleShape).background(Color.White.copy(alpha = .055f))
+        .border(1.dp, hairline, CircleShape), contentAlignment = Alignment.Center) {
+        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+    }
+}
+
+/** An action in progress. It replaces the title until there is a result. */
+internal fun DashboardPort.progress() = notice.takeIf { busy && it.endsWith("…") }
+
 @Composable
 fun Section(title: String, detail: String? = null) {
     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -71,7 +85,7 @@ fun Section(title: String, detail: String? = null) {
 }
 
 @Composable
-internal fun Dashboard(panel: DashboardPort, dex: Boolean, pads: Int, windowed: Boolean,
+internal fun Dashboard(panel: DashboardPort, dex: Boolean, pads: Int,
                        settings: () -> Unit, play: (Confirmation?) -> Unit) {
     val enabled = !panel.busy && !panel.waiting && panel.confirmation == null
     val selection = remember(panel.state.startRoute(), dex) { mutableStateOf<String?>(null) }
@@ -103,12 +117,11 @@ internal fun Dashboard(panel: DashboardPort, dex: Boolean, pads: Int, windowed: 
                 if (dex) {
                     RoundControl(Symbol.Monitor, "Display and controls", enabled) { displayMenu = true }
                 }
-                if (panel.busy) CircularProgressIndicator(Modifier.padding(14.dp).size(20.dp), strokeWidth = 2.dp)
+                if (panel.busy || panel.waiting) RoundProgress()
                 else if (enabled && (panel.configured.isNotEmpty() || panel.linked))
                     RoundControl(Symbol.Refresh, "Refresh", click = panel::refresh)
                 RoundControl(Symbol.Settings, "Connections", enabled, settings)
             }
-            if (dex && windowed) ExpandHint("For full screen, select")
             if (wide) {
                 Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(if (spacious) 92.dp else 28.dp),
                     verticalAlignment = if (spacious) Alignment.CenterVertically else Alignment.Top) {
@@ -181,7 +194,9 @@ private fun Status(panel: DashboardPort, dex: Boolean, spacious: Boolean, settin
     val noPC = panel.configured.none { it != Role.PLUGS }
     val route = state.startRoute()
     var room by selection
+    val progress = panel.progress()
     val title = when {
+        progress != null -> progress
         state.conflict -> "Two systems detected"
         review != null && review.accepted -> "Shutdown requested"
         review != null -> "Check the PC"
@@ -192,11 +207,12 @@ private fun Status(panel: DashboardPort, dex: Boolean, spacious: Boolean, settin
         state.canStart -> "Outlets off"
         else -> "PC unreachable"
     }
-    Column(Modifier.fillMaxWidth().padding(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxWidth().animateContentSize().padding(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         androidx.compose.animation.AnimatedContent(title, label = "PC state") {
             Text(it, fontSize = if (spacious) 62.sp else 35.sp, lineHeight = if (spacious) 70.sp else 40.sp,
                 letterSpacing = (-1.3).sp, fontWeight = FontWeight.Medium)
         }
+        if (progress != null) return@Column
         when {
             state.conflict -> Text("Check the addresses in Connections.", color = ash)
             noPC && !state.canStart -> Button(settings, enabled = enabled) { Text("Set up connections") }
@@ -214,13 +230,12 @@ private fun Status(panel: DashboardPort, dex: Boolean, spacious: Boolean, settin
         if (panel.notice.isNotBlank()) Text(panel.notice, color = ash)
         state.errors.forEach { Text(it, color = ash) }
         if (panel.waiting) {
-            TextButton(panel::stopWatching) { Text("Stop waiting") }
+            PlainButton("Stop waiting", click = panel::stopWatching)
             return@Column
         }
         if (review != null) {
             Text(review.guidance(state))
-            TextButton(panel::dismissReview, enabled = enabled,
-                modifier = Modifier.padSelect { if (enabled) panel.dismissReview() }) { Text("Done") }
+            PlainButton("Done", enabled = enabled, click = panel::dismissReview)
             return@Column
         }
         val selected = room
@@ -228,7 +243,7 @@ private fun Status(panel: DashboardPort, dex: Boolean, spacious: Boolean, settin
             val focus = remember { FocusRequester() }
             val ready = enabled && (route != StartRoute.OUTLET || selected != null)
             if (ready && panel.hostName.isNotBlank()) InitialFocus(focus, true)
-            if (panel.hostName.isBlank()) OutlinedButton(settings, enabled = enabled) { Text("Set up Nightjar") }
+            if (panel.hostName.isBlank()) PlainButton("Set up Nightjar", enabled = enabled, click = settings)
             else {
                 if (route == StartRoute.WAIT) Text(
                     if (state.hub?.plugs?.values?.any { it.relay == "on" } == true)
@@ -252,10 +267,7 @@ private fun Status(panel: DashboardPort, dex: Boolean, spacious: Boolean, settin
                 val restart = { panel.confirmation = restartRequest(hub, resting, false) }
                 Text(String.format(Locale.US, "%s · %.1f W reported · %.0f W limit",
                     roomTitle(resting), hub.plugs.getValue(resting).watts, RESTING_WATTS), color = ash)
-                OutlinedButton(restart, Modifier.fillMaxWidth().heightIn(min = 56.dp)
-                    .then(if (enabled) Modifier.padSelect(restart) else Modifier), enabled = enabled) {
-                    Text("Restart outlet")
-                }
+                PlainButton("Restart outlet", enabled = enabled, click = restart)
             } else if (hub?.restartDeferred == true && state.poweredRoom?.let { hub.plugs[it]?.watts.resting() } == true) {
                 Text("Restart is paused for five minutes after a power request.", color = ash)
             } else if (hub != null && state.poweredRoom?.let { hub.plugs[it]?.watts.resting() } == false) Text(String.format(Locale.US,
@@ -290,11 +302,11 @@ private fun Status(panel: DashboardPort, dex: Boolean, spacious: Boolean, settin
         } else if (enabled && !noPC && !state.conflict && !state.canStart) {
             if (panel.offerVpn) {
                 val context = LocalContext.current
-                OutlinedButton({
-                    if (runCatching { context.startActivity(panel.connectIntent()) }.isFailure)
-                        panel.notice = "Check your Tailscale connection."
-                }) { Text("Connect Tailscale") }
-            } else if (!dex || Role.WINDOWS !in panel.configured) OutlinedButton({ panel.waitForPc() }) { Text("Wait for PC") }
+                PlainButton("Connect Tailscale") {
+                    if (runCatching { context.startActivity(panel.connectIntent()) }.isSuccess) panel.connecting()
+                    else panel.notice = "Check your Tailscale connection."
+                }
+            } else if (!dex || Role.WINDOWS !in panel.configured) PlainButton("Wait for PC") { panel.waitForPc() }
         }
     }
 }
@@ -304,12 +316,13 @@ private fun Power(panel: DashboardPort) {
     val state = panel.state
     val hub = state.telemetry ?: return
     val zone = ZoneId.systemDefault()
-    val checked = state.checkedAt.atZone(zone).format(DateTimeFormatter.ofPattern("h:mm a", Locale.US))
+    val clock = if (android.text.format.DateFormat.is24HourFormat(LocalContext.current)) CLOCK_24 else CLOCK_12
+    val checked = state.checkedAt.atZone(zone).format(DateTimeFormatter.ofPattern(clock, Locale.US))
     val enabled = !panel.busy && !panel.waiting
     Column(Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Section("OUTLETS", "Checked $checked")
-        Column(Modifier.fillMaxWidth().glass()) {
+        Column(Modifier.fillMaxWidth().glass().animateContentSize()) {
             rooms.forEachIndexed { index, room ->
                 val plug = hub.plugs[room] ?: return@forEachIndexed
                 val name = roomTitle(room)
@@ -330,15 +343,15 @@ private fun Power(panel: DashboardPort) {
                                     window.wh / 1000, minutes), color = ash, fontSize = 14.sp)
                             }
                         } else {
-                            Text(plug.reading(state.checkedAt, zone), color = ash)
-                            plug.energyReading(state.checkedAt, zone)?.let { Text(it, color = ash, fontSize = 14.sp) }
+                            Text(plug.reading(state.checkedAt, zone, clock), color = ash)
+                            plug.energyReading(state.checkedAt, zone, clock)?.let { Text(it, color = ash, fontSize = 14.sp) }
                         }
                     }
                     if (panel.shutdownReview?.eligible(state, room) == true) {
-                        OutlinedButton({
+                        PlainButton("Disconnect outlet", enabled = enabled) {
                             panel.confirmation = Confirmation(hub, "disconnect", "Disconnect $name?",
                                 "Only confirm after independently checking the PC is fully shut down. Sleep, updates and restarts can also draw little power.", room)
-                        }, enabled = enabled) { Text("Disconnect outlet") }
+                        }
                     }
                 }
             }

@@ -1,10 +1,13 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION"/>
     <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY"/>
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+    <!-- Granted once over ADB. Used only to move the player out of its DeX window. -->
+    <uses-permission android:name="android.permission.DUMP" tools:ignore="ProtectedPermissions"/>
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions"/>
     <queries>
         <package android:name="com.tailscale.ipn"/>
         <package android:name="com.butterpollo.client"/>
@@ -12,10 +15,9 @@
     <application android:label="limaboot" android:allowBackup="false" android:fullBackupContent="false"
         android:dataExtractionRules="@xml/backup_rules" android:usesCleartextTraffic="false"
         android:icon="@drawable/limaboot" android:theme="@style/Limaboot">
-        <meta-data android:name="com.samsung.android.sdk.multiwindow.deXLaunchWidth" android:value="100"/>
-        <meta-data android:name="com.samsung.android.sdk.multiwindow.deXLaunchHeight" android:value="100"/>
-        <activity android:name="dev.lima.limaboot.MainActivity" android:exported="false" android:resizeableActivity="true" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden">
-            <layout android:defaultWidth="100%" android:defaultHeight="100%" android:gravity="center"/>
+        <activity android:name="dev.lima.limaboot.MainActivity" android:exported="false" android:resizeableActivity="false" tools:ignore="NonResizeableActivity,DiscouragedApi" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden">
+            <!-- One UI 9 opens a fixed-size activity with this marker in full screen on DeX. -->
+            <meta-data android:name="com.samsung.android.multiwindow.nonresizeable" android:value="true"/>
         </activity>
         <receiver android:name=".InstallResult" android:exported="false"/>
         <service android:name=".UpdateJob" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="true"/>
@@ -28,6 +30,7 @@
         <!-- Preserve existing launcher shortcuts across the package migration. -->
         <activity-alias android:name="${applicationId}.MainActivity"
             android:targetActivity="dev.lima.limaboot.MainActivity" android:exported="true">
+            <meta-data android:name="com.samsung.android.multiwindow.nonresizeable" android:value="true"/>
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>

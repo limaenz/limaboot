@@ -17,7 +17,7 @@ def require(ok, message):
 suites = {node.get("name").split(".")[-1]: node for node in
           (ET.parse(path).getroot() for path in (build / "test-results/testDebugUnitTest").glob("TEST-*.xml"))}
 for name in ("BootLifecycleTest", "RelayBodyTest", "RestartTest", "ConsoleSessionTest", "SessionE2ETest", "PolicyTest", "DockTest", "StationTest", "OutletsTest",
-             "ConsoleTest", "UpdateTest", "UpdateLifecycleTest", "SessionReportTest"):
+             "ConsoleTest", "UpdateTest", "UpdateLifecycleTest", "SessionReportTest", "PlacementTest"):
     require(name in suites and int(suites[name].get("tests")) > 0, f"Missing suite: {name}")
 for name, suite in suites.items():
     require(all(int(suite.get(key)) == 0 for key in ("errors", "failures", "skipped")), name)
@@ -36,7 +36,7 @@ for name in ("allowBackup", "usesCleartextTraffic"):
     require(manifest.find("application").get(attr + name) == "false", name)
 permissions = {item.get(attr + "name").split(".")[-1] for item in manifest.findall("uses-permission")}
 require(permissions <= {"INTERNET", "ACCESS_NETWORK_STATE", "RECEIVE_BOOT_COMPLETED",
-                        "ACCESS_NOTIFICATION_POLICY", "REQUEST_INSTALL_PACKAGES",
+                        "ACCESS_NOTIFICATION_POLICY", "REQUEST_INSTALL_PACKAGES", "DUMP", "PACKAGE_USAGE_STATS",
                         "UPDATE_PACKAGES_WITHOUT_USER_ACTION"}, "Review new permissions")
 apk = build / "outputs/apk/release/app-release-unsigned.apk"
 require(0 < apk.stat().st_size <= 2 * 1024**2, "Check the 2 MiB release size budget")

@@ -17,7 +17,7 @@ Run from the repository root with JDK 17, Python 3.10+, Android SDK 36, platform
 | Integration | StationTest, OutletsTest, update and session tests | Malformed responses fail closed. Storage, expiry, versions, update cancellation and reading windows are checked. |
 | Protocol E2E | SessionE2ETest | The JVM launches loopback Python fixtures, parses real HTTP responses, issues commands, checks replay rejection and confirms the selected outlet stays on. Real subprocess effects, sockets to Rubylight and outlet operations are mocked. Deployed TLS, Samsung services and live streaming are outside this gate. |
 | Activity report | SessionReportTest | Entries are bounded by count and age, survive damaged storage and omit unchanged readings. A long wait cannot displace the session milestones. Watts require no responding PC, no error and a single powered direct outlet. |
-| Packaging | Release R8, Android lint and tools/verify.py | Release APK under 2 MiB, valid archive, no private key files, no new permission names, no errors, no unreviewed lint categories, all required JVM suites present with no skipped cases. Review dependency and target SDK advisories separately. |
+| Packaging | Release R8, Android lint and tools/verify.py | Release APK under 2 MiB, valid archive, no private key files, no unreviewed permission names, no errors, no unreviewed lint categories, all required JVM suites present with no skipped cases. Review dependency and target SDK advisories separately. |
 | Android UI | `./tools/check-device SERIAL` | Supply one unlocked device with display 0 awake. The runner checks both before installation. The runner installs only QA packages, refuses an existing QA install and removes its own packages on exit. Require an explicit passing instrumentation result. |
 
 The Android suite checks the official Nightjar signature and shortcut when installed. It does not launch a stream. The Android suite uses the real composables with an isolated port. It injects logical window sizes, display changes, A presses and D-pad input. Cancel must receive confirmation focus. Down from Resume Desktop must reach the keep-on action. Actual HDMI, device rotation, controller mapping and task placement still require observation. Run the host gate before the device gate. Avoid running both builds concurrently.
@@ -79,7 +79,35 @@ No power command, switch or player launch was sent. The live activity report, th
 
 Kotlin 2.5.0, coroutines 1.11.0 and ZXing 3.6.0 are in use. OkHttp 5 requires compileSdk 37, and Compose BOM 2026.12.00 requires Android Gradle plugin 9.1. Both wait for a separate toolchain migration.
 
+### 0.22.0
+
+The host gate passed 81 JVM tests, the Python agent and placement suites and the PowerShell checks. Lint reported 11 advisories and no errors. The unsigned release measured 1,425,491 bytes. The instrumented suite compiled but has not run for this version: the phone was locked and the local emulator could not start.
+
+The build updated 0.21.0 (25) to 0.22.0 (26) in place with the same certificate and no cleared data. Placement was checked on a 1920 × 1080 DeX desktop on the S25 FE, created as a virtual display for diagnostics, with no TV and no Windows stream:
+
+- limaboot opened in full screen with bounds of 1920 × 1080 in 24 of 25 launches: cold, after a wake, with another app's window open, with a window mode requested and after Nightjar closed. The other launch happened in the middle of a display wake, over a window left by a test app, and DeX gave it that window's mode. It could not be reproduced. The build then gained a correction for that case, which only unit tests have exercised.
+- With limaboot's own identity and the one-time grant, the Nightjar library window moved from a desktop window to full screen in both measured trials. limaboot was still in full screen when it closed.
+- The player activity itself needs a Windows stream. Its search and retries are covered by unit tests that use the dump format read from this phone.
+
+No power command, switch or player launch was sent.
+
 ## First owner-operated session
+
+The owner ran the session with 0.21.0 on December 29, 2026. Observations come from the owner's captures and the clock on the phone:
+
+| Time | Observation |
+| --- | --- |
+| 17:45 | PC off. Office on at 0.0 W. Restart outlet offered. |
+| 17:48 | Windows 11 responding. Living room on at 99.9 W. |
+| 18:04 | Nightjar streaming Playnite in a small window over limaboot. Both windows had captions. |
+| 18:13 | Session stopped. Living room at 0.0 W with its outlet still on. |
+| 18:16 | limaboot offered Connect Tailscale again before the VPN was up. |
+| 18:20 | Outlet restart confirmed, power restored and Windows 11 startup requested. |
+| 18:24 | Switch to Fedora accepted. |
+
+With Windows running the outlets reported 52.6 to 99.9 W, and 84.4 W with Fedora. A PC that was off reported 0.0 W. Sleep and update readings are still unknown, so the 5 W ceiling and the manual confirmation stay.
+
+Version 0.22.0 addresses the windows, the repeated Tailscale button, the missing progress and the inconsistent buttons and clock from that session.
 
 **This PC also hosts T3 Code on Fedora.** Switching to Windows or shutting Fedora down ends the local development session and its agents. Keep this checklist on your phone. limaboot records the times and watts under **Connections → Activity**. Use **Copy report** there and share it after Fedora is back. Write down only what the app cannot see: physical shutdown, automatic sign-in and how the game felt.
 
@@ -88,12 +116,12 @@ Use the reviewed build after device QA. Record the build, date, room, display mo
 | Step | Result and observations |
 | --- | --- |
 | Physically confirm full shutdown. Keep the dashboard open for at least three minutes so it records the powered room's watts. Verify the other relay is off. | Pending · times and watts |
-| Select Restart outlet only if eligible and still physically off. Verify the room before confirming. Start timing at confirmation. | Pending · room and relay sequence |
+| Select Restart outlet only if eligible and still physically off. Verify the room before confirming. Start timing at confirmation. | Done at 18:20 · full timing not recorded |
 | Record when Windows responds and when Rubylight becomes ready. | Pending · seconds to each |
 | Check whether Windows signed in automatically. | Pending · yes or no |
-| Start gaming on DeX and play for 15 minutes. Check fullscreen edges, audio, input and stalls. | Pending · interruptions |
-| Exit the player to limaboot without shutting down. | Pending · return and focus |
+| Start gaming on DeX and play for 15 minutes. Check fullscreen edges, audio, input and stalls. | Failed on 0.21.0 · small window. Repeat on 0.22.0 |
+| Exit the player to limaboot without shutting down. | Pending · return and full screen on 0.22.0 |
 | Resume the same desktop with the controller. | Pending · time and focus |
-| Return and confirm Stop gaming. Verify normal OS shutdown with the outlet still on. | Pending · shutdown time and relay |
+| Return and confirm Stop gaming. Verify normal OS shutdown with the outlet still on. | Done by 18:13 · 0.0 W, outlet on |
 | Physically verify shutdown again. Repeat the same timed watt readings. | Pending · times and watts |
 | Next day, confirm shutdown and the room again. Select Start gaming and verify the confirmed restart and desktop handoff. | Pending · time to play and prompts |

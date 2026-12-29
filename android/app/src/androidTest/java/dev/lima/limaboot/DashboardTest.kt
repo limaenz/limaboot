@@ -29,13 +29,14 @@ class DashboardTest {
         override val linked = true
         override val energy = emptyMap<String, EnergyWindow>()
         override var offerVpn by mutableStateOf(false)
-        override val busy = false
-        override val waiting = false
+        override var busy by mutableStateOf(false)
+        override var waiting by mutableStateOf(false)
         override val pendingGoal: Role? = null
         override var shutdownReview by mutableStateOf<ShutdownReview?>(null)
         override var confirmation by mutableStateOf<Confirmation?>(null)
-        override var notice = ""
+        override var notice by mutableStateOf("")
         override fun connectIntent(): android.content.Intent = error("No VPN in QA")
+        override fun connecting() {}
         override fun refresh() {}
         override fun waitForPc() {}
         override fun stopWatching() {}
@@ -47,12 +48,12 @@ class DashboardTest {
     private var width by mutableIntStateOf(360)
     private var height by mutableIntStateOf(740)
 
-    private fun render(windowed: Boolean = false) {
+    private fun render() {
         ui.setContent {
             MaterialTheme(colorScheme = stationColors) {
                 CompositionLocalProvider(LocalDensity provides Density(1f, 1f)) {
                     Box(Modifier.requiredSize(width.dp, height.dp)) {
-                        Dashboard(panel, external, 1, windowed, {}) {
+                        Dashboard(panel, external, 1, {}) {
                             starts++
                             panel.confirmation = it
                         }
@@ -121,23 +122,44 @@ class DashboardTest {
         assertTrue(SessionReport.lines(context).isEmpty())
     }
 
-    @Test fun preparingExplainsTheNightjarWindowOnlyOnDesktop() {
-        var desktop by mutableStateOf(true)
+    @Test fun preparingExplainsTheWindowOnlyWithoutTheGrant() {
+        var manual by mutableStateOf(true)
         ui.setContent {
-            MaterialTheme(colorScheme = stationColors) { Preparing(1, "PC", "Waiting for Windows…", desktop) {} }
+            MaterialTheme(colorScheme = stationColors) { Preparing(1, "PC", "Waiting for Windows…", manual) {} }
         }
         ui.onNodeWithText("If Nightjar opens in a window, select").assertExists()
-        ui.runOnIdle { desktop = false }
+        ui.runOnIdle { manual = false }
         ui.onNodeWithText("If Nightjar opens in a window, select").assertDoesNotExist()
     }
 
-    @Test fun windowedDexPointsToTheWindowButton() {
+    @Test fun progressReplacesTheTitleAndEveryControlUntilItEnds() {
         external = true
-        render(windowed = true)
-        ui.onNodeWithText("For full screen, select").assertIsDisplayed()
-        ui.onNodeWithText("at the top right.").assertIsDisplayed()
-        ui.runOnIdle { external = false }
-        ui.onNodeWithText("For full screen, select").assertDoesNotExist()
+        render()
+        ui.runOnIdle { panel.busy = true; panel.notice = "Restarting outlet…" }
+        ui.onAllNodesWithText("Restarting outlet…").assertCountEquals(1)
+        for (label in listOf("Windows 11", "Start gaming", "Shut down", "Switch to Fedora"))
+            ui.onNodeWithText(label).assertDoesNotExist()
+        ui.runOnIdle { panel.busy = false; panel.notice = "Outlet restart unconfirmed. Refresh before trying again." }
+        ui.onNodeWithText("Windows 11").assertIsDisplayed()
+        ui.onNodeWithText("Outlet restart unconfirmed. Refresh before trying again.").assertExists()
+        ui.runOnIdle { panel.busy = true; panel.notice = "" }
+        ui.onNodeWithText("Shut down").performScrollTo().assertIsNotEnabled()
+        ui.onNodeWithText("Start gaming").assertIsNotEnabled()
+    }
+
+    @Test fun secondaryActionsShareOneShape() {
+        panel.state = Snapshot()
+        render()
+        val idle = ui.onNodeWithText("Wait for PC").getUnclippedBoundsInRoot()
+        ui.runOnIdle { panel.offerVpn = true }
+        val vpn = ui.onNodeWithText("Connect Tailscale").getUnclippedBoundsInRoot()
+        ui.runOnIdle { panel.offerVpn = false; panel.waiting = true }
+        val waiting = ui.onNodeWithText("Stop waiting").getUnclippedBoundsInRoot()
+        for (other in listOf(vpn, waiting)) {
+            assertEquals(idle.left.value, other.left.value, .5f)
+            assertEquals(idle.right.value, other.right.value, .5f)
+            assertEquals((idle.bottom - idle.top).value, (other.bottom - other.top).value, .5f)
+        }
     }
 
     @Test fun checkClientWithoutLaunchingIt() {

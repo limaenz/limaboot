@@ -1,6 +1,7 @@
 package dev.lima.limaboot
 
 import android.content.Context
+import android.text.format.DateFormat
 import androidx.core.content.edit
 import java.time.Instant
 import java.time.ZoneId
@@ -10,6 +11,7 @@ import java.util.Locale
 // Fixed labels and outlet watts only. No free-form strings from the network, device or user.
 internal enum class Milestone(val label: String) {
     START("Start requested"), READY("Desktop service ready"), REQUESTED("Player requested"),
+    FILLED("Player in full screen"), WINDOWED("Player left in a window"),
     RETURNED("Back in limaboot"), RESUME("Resume requested"), END("Session ended"),
     SHUTDOWN("Shutdown accepted"), UNKNOWN("Shutdown unconfirmed"),
     SWITCH("Switch accepted"), RESTART("Outlet restart confirmed"), OFF("Outlets verified off"),
@@ -23,8 +25,8 @@ internal const val REPORT_AGE = 48 * 60 * 60 * 1000L
 
 internal data class ReportEntry(val at: Long, val event: Milestone, val watts: Double? = null) {
     fun store() = listOf(at, event.name, watts ?: "").joinToString("|")
-    fun line(zone: ZoneId = ZoneId.systemDefault()) = Instant.ofEpochMilli(at).atZone(zone)
-        .format(DateTimeFormatter.ofPattern("MMM d, h:mm:ss a", Locale.US)) + "   " + event.label +
+    fun line(zone: ZoneId = ZoneId.systemDefault(), clock: String = "h:mm:ss a") = Instant.ofEpochMilli(at).atZone(zone)
+        .format(DateTimeFormatter.ofPattern("MMM d, $clock", Locale.US)) + "   " + event.label +
         watts?.let { String.format(Locale.US, " · %.1f W", it) }.orEmpty()
 
     companion object {
@@ -66,7 +68,9 @@ internal object SessionReport {
         }
     }
 
-    fun lines(context: Context): List<String> = entries(context).map { it.line() }
+    fun lines(context: Context): List<String> = entries(context).map {
+        it.line(clock = if (DateFormat.is24HourFormat(context)) "HH:mm:ss" else "h:mm:ss a")
+    }
 
     fun clear(context: Context) = prefs(context).edit { clear() }
 }

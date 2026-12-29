@@ -53,7 +53,7 @@ The first command uses simulated power operations. When PowerShell 7 is on PATH,
 
 ## Project status
 
-Experimental version 0.21.0. See the [console roadmap](docs/roadmap.md). Automated tests cover simulated power transitions. Live Windows shutdown, cold start, HDMI reconnection and gameplay remain separate field checks.
+Experimental version 0.22.0. See the [console roadmap](docs/roadmap.md). Automated tests cover simulated power transitions. An owner-operated session completed startup, streaming, safe shutdown, an outlet restart and an OS switch. A full-screen stream with this version remains a field check.
 
 ## Contributing
 

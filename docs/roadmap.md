@@ -2,12 +2,20 @@
 
 Baseline [0.17.0](https://github.com/limaenz/limaboot/tree/b07dc5559b72b26a07fafdcf50f0acf237579ee0). The initial review below describes the baseline. The delivery order includes outstanding field work. The [runtime architecture](architecture.md) and [field record](quality.md) describe the current build.
 
-## 0.21.0
+## 0.22.0
+
+- limaboot opens in full screen on DeX without any action. With a one-time ADB setup it also moves the Nightjar player out of its window.
+- The title shows the action in progress. Secondary actions share one button, and times follow the phone's clock format.
+- Connect Tailscale waits for the VPN before checking the PC again.
+
+A full-screen stream on the TV is the remaining check.
+
+## Delivered in 0.21.0
 
 - Borderless detection reads the window caption. The app points to the DeX control that works and no longer offers one that the OS refuses.
 - The activity report records the field session by itself, including outlet watts with no PC responding.
 
-The owner-operated session is the remaining step. Its [checklist](quality.md#first-owner-operated-session) no longer needs handwritten timings.
+The [owner-operated session](quality.md#first-owner-operated-session) used this version.
 
 ## Delivered in 0.20.0
 
@@ -23,7 +31,7 @@ The next verification requires a real Windows streaming session. Observe return 
 
 ## Product contract
 
-One PC, two possible rooms. On the phone, show PC status and the actions that are safe now. On an eligible external desktop, add one primary action for the current session. Both orientations share the same decisions. Keep technical information under Display and controls or Connections. No resident companion, VPS, overlay, ADB, accessibility service or new hardware in the daily path.
+One PC, two possible rooms. On the phone, show PC status and the actions that are safe now. On an eligible external desktop, add one primary action for the current session. Both orientations share the same decisions. Keep technical information under Display and controls or Connections. No resident companion, VPS, overlay, ADB connection, accessibility service or new hardware in the daily path.
 
 The acceptance journey is dock, start, play, leave, resume, leave, shut down, then start again. The last step matters. A one-time successful launch cannot demonstrate a repeatable console.
 
