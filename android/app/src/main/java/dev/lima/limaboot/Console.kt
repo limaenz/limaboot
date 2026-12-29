@@ -64,9 +64,7 @@ internal fun SessionControls(pads: Int, canResume: Boolean, canShutdown: Boolean
             GamingButton("Resume Desktop", false, Modifier.focusRequester(focus), click = resume)
         }
         if (canShutdown && !cleanup) {
-            OutlinedButton(endOnly, Modifier.fillMaxWidth().heightIn(min = 56.dp).padSelect(endOnly)) {
-                Text("End session and keep PC on")
-            }
+            PlainButton("End session and keep PC on", click = endOnly)
         }
         val label = when {
             cleanup -> "Restore access"
@@ -82,6 +80,17 @@ internal fun SessionControls(pads: Int, canResume: Boolean, canShutdown: Boolean
         } else GamingButton(label, true, Modifier.focusRequester(focus), click = stop)
     }
     key(canResume, cleanup) { InitialFocus(focus, pads > 0) }
+}
+
+/** The one shape for every action that is not the main one. */
+@Composable
+internal fun PlainButton(label: String, modifier: Modifier = Modifier, enabled: Boolean = true, click: () -> Unit) {
+    OutlinedButton(click, modifier.fillMaxWidth().heightIn(min = 56.dp)
+        .then(if (enabled) Modifier.padSelect(click) else Modifier), enabled = enabled,
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White, disabledContentColor = steel),
+        border = BorderStroke(1.dp, if (enabled) steel else hairline)) {
+        Text(label, fontSize = 17.sp, fontWeight = FontWeight.Medium)
+    }
 }
 
 @Composable
@@ -156,16 +165,15 @@ private fun ConsoleFrame(pads: Int, title: String, host: String,
 }
 
 @Composable
-internal fun Preparing(pads: Int, host: String, stage: String, desktop: Boolean = false, cancel: () -> Unit) {
+internal fun Preparing(pads: Int, host: String, stage: String, manual: Boolean = false, cancel: () -> Unit) {
     BackHandler(onBack = cancel)
     val focus = remember { FocusRequester() }
     ConsoleFrame(pads, "Desktop", host) {
         LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 6.dp))
         AnimatedContent(stage, label = "Startup") { Text(it, color = ash) }
         DependencyStatus()
-        // Nightjar gets its own desktop window, even when this one is already borderless.
-        if (desktop) ExpandHint("If Nightjar opens in a window, select")
-        OutlinedButton(cancel, Modifier.focusRequester(focus).padSelect(cancel).heightIn(min = 52.dp)) { Text("Cancel") }
+        if (manual) ExpandHint("If Nightjar opens in a window, select")
+        PlainButton("Cancel", Modifier.focusRequester(focus), click = cancel)
     }
     InitialFocus(focus, pads > 0)
 }

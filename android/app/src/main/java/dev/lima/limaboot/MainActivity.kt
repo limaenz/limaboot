@@ -1,9 +1,7 @@
 package dev.lima.limaboot
 
 import android.app.ActivityOptions
-import android.graphics.Rect
 import android.view.Display
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import android.content.Intent
 import android.os.Bundle
@@ -17,8 +15,13 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private val panel by viewModels<Panel>()
@@ -50,40 +53,6 @@ class MainActivity : ComponentActivity() {
             startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                 android.net.Uri.fromParts("package", packageName, null)))
         }.isFailure) requestingAccess = false
-    }
-
-    private var fullscreenDisplay: Int? = null
-    // One UI 9 refuses the request without calling back. A caption that outlives it is the answer.
-    private var windowed by mutableStateOf(false)
-
-    override fun onWindowFocusChanged(hasFocus: Boolean) {
-        super.onWindowFocusChanged(hasFocus)
-        if (!hasFocus || !foreground || isFinishing || android.os.Build.VERSION.SDK_INT < 34) return
-        val id = window.decorView.dockDisplay()
-        if (id == null) {
-            fullscreenDisplay = null
-            return
-        }
-        if (fullscreenDisplay == id || !isInMultiWindowMode) return
-        fullscreenDisplay = id
-        // Request once per display. Respect a subsequent manual window resize.
-        if (android.os.Build.VERSION.SDK_INT >= 35) {
-            val transparent = android.view.WindowInsetsController.APPEARANCE_TRANSPARENT_CAPTION_BAR_BACKGROUND
-            window.insetsController?.setSystemBarsAppearance(transparent, transparent or
-                android.view.WindowInsetsController.APPEARANCE_LIGHT_CAPTION_BARS)
-        }
-        enterFullscreen()
-    }
-
-    private fun enterFullscreen() {
-        if (android.os.Build.VERSION.SDK_INT < 34 || !foreground || !hasWindowFocus() ||
-            window.decorView.dockDisplay() == null || !isInMultiWindowMode) return
-        runCatching {
-            requestFullscreenMode(FULLSCREEN_MODE_REQUEST_ENTER, object : android.os.OutcomeReceiver<Void?, Throwable> {
-                override fun onResult(result: Void?) = Unit
-                override fun onError(error: Throwable) = Unit
-            })
-        }
     }
 
     private fun holdingBoot() = flow.holdingBoot(window.decorView.dockDisplay(),
@@ -180,18 +149,8 @@ class MainActivity : ComponentActivity() {
         launchClient(ticket)
     }
 
-    private fun displayOptions(screen: Display): ActivityOptions {
-        val options = ActivityOptions.makeBasic().setLaunchDisplayId(screen.displayId)
-        if (screen.displayId != Display.DEFAULT_DISPLAY) {
-            options.launchBounds = if (android.os.Build.VERSION.SDK_INT >= 30) {
-                val ui = if (window.decorView.display?.displayId == screen.displayId) this
-                    else createDisplayContext(screen).createWindowContext(WindowManager.LayoutParams.TYPE_APPLICATION, null)
-                ui.getSystemService(WindowManager::class.java)
-                    ?.maximumWindowMetrics?.bounds ?: Rect()
-            } else Rect()
-        }
-        return options
-    }
+    private fun displayOptions(screen: Display) =
+        ActivityOptions.makeBasic().setLaunchDisplayId(screen.displayId).toBundle()
 
     private fun moveToMonitor(id: Int) {
         val target = window.decorView.availableMonitor()
@@ -210,7 +169,7 @@ class MainActivity : ComponentActivity() {
                 putExtra("target", target.displayId)
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
             }
-            startActivity(intent, displayOptions(target).toBundle())
+            startActivity(intent, displayOptions(target))
             finishAndRemoveTask()
         }.isSuccess
 
@@ -219,16 +178,42 @@ class MainActivity : ComponentActivity() {
         val launched = validDock() && screen != null && desktopAvailable(panel.hostName) &&
             flow.consume(ticket, screen.displayId) && runCatching {
                 sessionMessage = ""
-                startActivity(desktopIntent(panel.hostName), displayOptions(screen).toBundle())
+                startActivity(desktopIntent(panel.hostName), displayOptions(screen))
             }.isSuccess
         if (launched) {
             flow.sync(true, true)
             SessionReport.record(this, Milestone.REQUESTED)
+            fillWithPlayer(ticket.display)
         } else {
             if (!ticket.resume) gaming.stop()
             syncGaming()
             if (ticket.resume) sessionMessage = "Check the connected display and Nightjar."
             else panel.notice = "Check the connected display and Nightjar."
+        }
+    }
+
+    private var placing: Job? = null
+    private var filling: Job? = null
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus || filling?.isActive == true || window.decorView.dockDisplay() == null ||
+            !isInMultiWindowMode || !canFillDisplay()) return
+        filling = lifecycleScope.launch(Dispatchers.IO) {
+            runCatching {
+                fillOwnDisplay(taskId, { foreground && isInMultiWindowMode }, ::dumpsys) { delay(it) }
+            }.onFailure { if (it is CancellationException) throw it }
+        }
+    }
+
+    // Resuming does not cancel this. DeX resumes the dashboard while the player opens in front of it.
+    private fun fillWithPlayer(display: Int) {
+        placing?.cancel()
+        if (!canFillDisplay()) return
+        placing = lifecycleScope.launch(Dispatchers.IO) {
+            val filled = runCatching { fillDisplay(display, ::dumpsys) { delay(it) } }
+                .onFailure { if (it is CancellationException) throw it }.getOrDefault(false)
+            SessionReport.record(applicationContext, if (filled) Milestone.FILLED else Milestone.WINDOWED)
         }
     }
 
@@ -246,14 +231,6 @@ class MainActivity : ComponentActivity() {
                 if (shouldMoveToTv(panel.hostName, !gaming.pending && !Installer.running && Role.WINDOWS in panel.config) &&
                     openDashboard(monitor)) return
             }
-        }
-        // DeX can ignore manifest sizing. Retry only a fresh launcher entry.
-        // The explicit dashboard intent has no MAIN action and cannot recurse.
-        if (android.os.Build.VERSION.SDK_INT >= 30 && savedInstanceState == null &&
-            intent.action == Intent.ACTION_MAIN && isTaskRoot && !gaming.pending) {
-            val screen = display
-            if (screen?.dockId() != null && windowManager.currentWindowMetrics.bounds !=
-                windowManager.maximumWindowMetrics.bounds && openDashboard(screen)) return
         }
         enableEdgeToEdge()
         runCatching { scheduleChecks() }
@@ -276,12 +253,6 @@ class MainActivity : ComponentActivity() {
                     val tv = displayId != null && gaming.supported
                     val pads = if (tv) controllerCount() else 0
                     val external = tv && focused
-                    // DeX reports a borderless window as multi-window too. Only the caption tells them apart.
-                    val caption = tv && WindowInsets.captionBar.getTop(LocalDensity.current) > 0
-                    LaunchedEffect(caption, focused) {
-                        if (caption && focused) delay(1_000)
-                        if (focused) windowed = caption
-                    }
                     val monitor = if (foreground && displayId == null) currentDock(window.decorView, monitor = true) else null
                     LaunchedEffect(monitor, focused, panel.busy, panel.waiting, Installer.running, settings, console) {
                         if (monitor != null && focused && !settings && !needsCleanup && !stopping &&
@@ -369,7 +340,7 @@ class MainActivity : ComponentActivity() {
                     if (tv) Immersive(window)
                     if (settings) Connections(panel, close, ::enableUpdates)
                     else if ((dockRequested && panel.confirmation == null) || pendingPlay) {
-                        Preparing(pads, panel.hostName, desktop = tv && isInMultiWindowMode, stage = when {
+                        Preparing(pads, panel.hostName, manual = tv && !canFillDisplay(), stage = when {
                             panel.busy -> panel.notice.ifBlank { "Verifying request…" }
                             panel.launchDesktop && !focused -> "Windows is ready. Select this window to continue."
                             pendingPlay -> "Preparing Nightjar…"
@@ -398,7 +369,7 @@ class MainActivity : ComponentActivity() {
                                 } else sessionMessage = "Check the official Nightjar installation."
                             }
                         }
-                    } else Dashboard(panel, tv, pads, windowed, {
+                    } else Dashboard(panel, tv, pads, {
                         panel.leaveDashboard()
                         settings = true
                     }) { request ->

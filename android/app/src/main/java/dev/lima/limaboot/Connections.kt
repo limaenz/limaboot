@@ -64,6 +64,9 @@ internal fun Connections(panel: Panel, close: () -> Unit, enableUpdates: () -> U
             if (!Installer.running && !context.managesClient()) {
                 TextButton(enableUpdates) { Text("Enable automatic Nightjar updates") }
             }
+            if (!context.canFillDisplay()) Text(
+                "Nightjar opens in a window. Automatic full screen needs a one-time setup from a computer.",
+                color = ash, fontSize = 15.sp)
             OutlinedTextField(host, { host = it.take(128) }, Modifier.fillMaxWidth(),
                 label = { Text("Paired PC name") }, singleLine = true,
                 supportingText = { Text("Use the PC name paired in Nightjar.") })

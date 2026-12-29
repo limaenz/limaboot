@@ -41,22 +41,25 @@ data class Access(val url: String = "", val key: String = "") {
     }
 }
 
+internal const val CLOCK_12 = "h:mm a"
+internal const val CLOCK_24 = "HH:mm"
+
 data class Plug(val relay: String, val watts: Double?, val updated: String,
                 val energyKwh: Double? = null, val energyUpdated: String = "", val cloud: Boolean = false) {
-    fun energyReading(now: Instant, zone: ZoneId): String? {
+    fun energyReading(now: Instant, zone: ZoneId, clock: String = CLOCK_12): String? {
         val value = energyKwh?.takeIf { it.isFinite() && it >= 0 } ?: return null
         val time = runCatching { OffsetDateTime.parse(energyUpdated).toInstant() }.getOrNull() ?: return null
         if (time > now.plusSeconds(60)) return null
-        val stamp = time.atZone(zone).format(DateTimeFormatter.ofPattern("MMM d, h:mm a", Locale.US))
+        val stamp = time.atZone(zone).format(DateTimeFormatter.ofPattern("MMM d, $clock", Locale.US))
         return String.format(Locale.US, "Home Assistant · %.3f kWh · %s", value, stamp)
     }
 
-    fun reading(now: Instant, zone: ZoneId): String {
+    fun reading(now: Instant, zone: ZoneId, clock: String = CLOCK_12): String {
         val value = watts?.takeIf { it.isFinite() && it >= 0 } ?: return "No reading"
         val time = runCatching { OffsetDateTime.parse(updated).toInstant() }.getOrNull()
             ?: return "No report time"
         if (time > now.plusSeconds(60)) return "Check device clocks"
-        val stamp = time.atZone(zone).format(DateTimeFormatter.ofPattern("MMM d, h:mm a", Locale.US))
+        val stamp = time.atZone(zone).format(DateTimeFormatter.ofPattern("MMM d, $clock", Locale.US))
         val label = if (time <= now.minusSeconds(300)) "Last report: " else ""
         return "$label$value W · $stamp"
     }

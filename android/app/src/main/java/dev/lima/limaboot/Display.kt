@@ -133,7 +133,7 @@ internal fun ActivityReport() {
     }
 }
 
-// The window button is the only control this DeX build honors. See docs/dex-platform.md.
+// Without the ADB grant, the window button is the only control DeX honors. See docs/dex-platform.md.
 @Composable
 internal fun ExpandHint(before: String) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
