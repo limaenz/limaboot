@@ -14,7 +14,9 @@
         android:icon="@drawable/limaboot" android:theme="@style/Limaboot">
         <meta-data android:name="com.samsung.android.sdk.multiwindow.deXLaunchWidth" android:value="100"/>
         <meta-data android:name="com.samsung.android.sdk.multiwindow.deXLaunchHeight" android:value="100"/>
-        <activity android:name="dev.lima.limaboot.MainActivity" android:exported="false" android:resizeableActivity="true" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"/>
+        <activity android:name="dev.lima.limaboot.MainActivity" android:exported="false" android:resizeableActivity="true" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden">
+            <layout android:defaultWidth="100%" android:defaultHeight="100%" android:gravity="center"/>
+        </activity>
         <receiver android:name=".InstallResult" android:exported="false"/>
         <service android:name=".UpdateJob" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="true"/>
         <receiver android:name=".GamingExpiry" android:exported="false">

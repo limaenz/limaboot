@@ -27,17 +27,27 @@ internal fun InputDevice.asPad(): Pad? {
     return Pad(id, controllerNumber)
 }
 
-internal fun View.dockDisplay(): Int? = display?.takeIf {
+internal fun Display.dockId(): Int? = takeIf {
     it.isValid && it.state == Display.STATE_ON && it.displayId != Display.DEFAULT_DISPLAY &&
         it.flags and (Display.FLAG_PRESENTATION or Display.FLAG_PRIVATE) == Display.FLAG_PRESENTATION
 }?.displayId
 
+internal fun View.dockDisplay() = display?.dockId()
+
+internal fun View.availableMonitor(): Display? {
+    if (display?.displayId != Display.DEFAULT_DISPLAY) return null
+    return context.getSystemService(DisplayManager::class.java)
+        ?.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION)
+        ?.singleOrNull { it.dockId() != null }
+}
+
 @Composable
-internal fun currentDock(view: View): Int? {
+internal fun currentDock(view: View, monitor: Boolean = false): Int? {
     val manager = view.context.getSystemService(DisplayManager::class.java) ?: return null
-    var id by remember(view) { mutableStateOf(view.dockDisplay()) }
-    DisposableEffect(view, manager) {
-        fun update() { id = view.dockDisplay() }
+    fun read() = if (monitor) view.availableMonitor()?.displayId else view.dockDisplay()
+    var id by remember(view, monitor) { mutableStateOf(read()) }
+    DisposableEffect(view, manager, monitor) {
+        fun update() { id = read() }
         val listener = object : DisplayManager.DisplayListener {
             override fun onDisplayAdded(displayId: Int) = update()
             override fun onDisplayRemoved(displayId: Int) = update()

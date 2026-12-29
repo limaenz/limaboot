@@ -323,6 +323,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (isFinishing) return
         foreground = true
         syncGaming()
         if (!settings && !console && !gaming.pending && pendingPlay == null) panel.refresh()
@@ -387,6 +388,38 @@ class MainActivity : ComponentActivity() {
         play(library, desktop = desktop)
     }
 
+    private fun displayOptions(screen: Display): ActivityOptions {
+        val options = ActivityOptions.makeBasic().setLaunchDisplayId(screen.displayId)
+        if (screen.displayId != Display.DEFAULT_DISPLAY) {
+            options.launchBounds = if (android.os.Build.VERSION.SDK_INT >= 30) {
+                val ui = if (window.decorView.display?.displayId == screen.displayId) this
+                    else createDisplayContext(screen).createWindowContext(WindowManager.LayoutParams.TYPE_APPLICATION, null)
+                ui.getSystemService(WindowManager::class.java)
+                    ?.maximumWindowMetrics?.bounds ?: Rect()
+            } else Rect()
+        }
+        return options
+    }
+
+    private fun moveToMonitor(id: Int) {
+        val target = window.decorView.availableMonitor()
+        if (!foreground || target == null || target.displayId != id || gaming.pending ||
+            panel.busy || panel.waiting || Installer.running) {
+            panel.notice = "Display unavailable. Try again."
+            return
+        }
+        if (!openDashboard(target)) panel.notice = "Open limaboot on the connected display."
+    }
+
+    private fun openDashboard(target: Display): Boolean =
+        runCatching {
+            val intent = Intent(this, MainActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
+            }
+            startActivity(intent, displayOptions(target).toBundle())
+            finishAndRemoveTask()
+        }.isSuccess
+
     private fun play(library: Boolean = false, resume: Boolean = false, desktop: Boolean = false) {
         if (!foreground) return
         if (Installer.running) {
@@ -402,10 +435,8 @@ class MainActivity : ComponentActivity() {
             panel.notice = "Display disconnected. Reconnect and try again."
             return
         }
-        val options = ActivityOptions.makeBasic().setLaunchDisplayId(screen.displayId)
-        if (screen.displayId != Display.DEFAULT_DISPLAY) options.launchBounds = Rect()
         fun launch(intent: Intent?) = intent != null && runCatching {
-            startActivity(intent, options.toBundle())
+            startActivity(intent, displayOptions(screen).toBundle())
         }.isSuccess
         panel.notice = ""
         if (!resume && target != null && launch(Intent(Intent.ACTION_VIEW).apply {
@@ -424,6 +455,14 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // DeX can ignore manifest sizing. Retry only a fresh launcher entry.
+        // The explicit dashboard intent has no MAIN action and cannot recurse.
+        if (android.os.Build.VERSION.SDK_INT >= 30 && savedInstanceState == null &&
+            intent.action == Intent.ACTION_MAIN && isTaskRoot && !gaming.pending) {
+            val screen = display
+            if (screen?.dockId() != null && windowManager.currentWindowMetrics.bounds !=
+                windowManager.maximumWindowMetrics.bounds && openDashboard(screen)) return
+        }
         autoArmed = savedInstanceState == null
         enableEdgeToEdge()
         runCatching { scheduleChecks() }
@@ -520,7 +559,7 @@ class MainActivity : ComponentActivity() {
                         panel.leaveDashboard()
                     }
                     else if (console) Console(window, panel, pads, foreground, gaming.supported, gaming.allowed,
-                        inGame, needsCleanup, { toggleGaming(it) }, { play(it, resume = inGame) }) {
+                        inGame, needsCleanup, ::moveToMonitor, { toggleGaming(it) }, { play(it, resume = inGame) }) {
                         if (gaming.pending) moveTaskToBack(true)
                         else {
                             pendingPlay = null

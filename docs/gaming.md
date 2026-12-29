@@ -12,7 +12,7 @@ Connect the hub, monitor and one or more gamepads. Use extended DeX, open limabo
 
 The automatic path always requests **Desktop**. It checks the Windows service and Rubylight before launch. If Fedora is running, save your work and confirm the switch. If both outlets are off, choose the correct room and confirm power-on. Neither action runs automatically. Once startup is being tracked, **Cancel** stops automatic preparation. Leaving limaboot or changing displays, losing focus or disconnecting the last controller before launch cancels automatic waiting. Stopping gaming returns to the dashboard without immediately launching again.
 
-Samsung window metadata and an empty launch rectangle request full screen. Android, DeX and the client can override placement or restore a previous window. The stream uses the client’s own video settings. A PC that only works by LAN address may still need the manual launcher if its private service is unavailable.
+With one active public presentation display, open Console on the phone and select **Open on connected display**. This moves the dashboard to the monitor. The app requests the current display bounds on Android 11 and later. Earlier versions use the default window bounds. Android, DeX and the client can override placement or restore a previous window. The stream uses the client’s own video settings. A PC that only works by LAN address may still need the manual launcher if its private service is unavailable.
 
 ## Play and return
 

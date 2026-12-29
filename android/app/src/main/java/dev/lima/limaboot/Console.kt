@@ -64,7 +64,7 @@ internal fun controllerCount(): Int {
 
 @Composable
 internal fun Console(window: Window, panel: Panel, pads: Int, active: Boolean, supported: Boolean, allowed: Boolean,
-                     playing: Boolean, cleanup: Boolean, toggle: (Boolean) -> Unit,
+                     playing: Boolean, cleanup: Boolean, move: (Int) -> Unit, toggle: (Boolean) -> Unit,
                      launch: (Boolean) -> Unit, close: () -> Unit) {
     BackHandler(onBack = close)
     val focus = remember { FocusRequester() }
@@ -83,6 +83,7 @@ internal fun Console(window: Window, panel: Panel, pads: Int, active: Boolean, s
     }
     ConsoleFrame(pads, if (playing) "Gaming" else panel.gameTitle.ifBlank { "Desktop" },
         panel.hostName, if (playing || cleanup) null else close) {
+            val monitor = if (active && !playing && !cleanup) currentDock(window.decorView, monitor = true) else null
             if (!playing) DependencyStatus()
             if (panel.notice.isNotEmpty()) Text(panel.notice, color = ash)
             if (supported && !allowed) Text("Allow Do Not Disturb to silence calls and notifications. Media and alarms stay on.", color = ash)
@@ -94,6 +95,14 @@ internal fun Console(window: Window, panel: Panel, pads: Int, active: Boolean, s
                 else -> "Start gaming"
             }
             GamingButton(label, playing, Modifier.focusRequester(focus)) { toggle(false) }
+            if (monitor != null) {
+                OutlinedButton({ move(monitor) }, Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                    enabled = !Installer.running && !panel.busy && !panel.waiting) {
+                    Glyph(Symbol.Monitor, 20)
+                    Spacer(Modifier.width(10.dp))
+                    Text("Open on connected display")
+                }
+            }
             if (!cleanup && (playing || (supported && !allowed) || panel.hostName.isNotBlank())) {
                 OutlinedButton({
                     if (playing || (supported && !allowed)) launch(false) else toggle(true)
