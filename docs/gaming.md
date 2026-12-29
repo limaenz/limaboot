@@ -10,7 +10,7 @@
 
 Connect the hub, monitor and one or more gamepads. Use extended DeX, open limaboot **on the monitor** in a landscape window and keep it in the foreground. Android must expose the display as a secondary presentation display and identify a physical gamepad. A phone in landscape or simple screen mirroring does not qualify.
 
-The automatic path always requests **Desktop**. It checks the Windows service and Rubylight before launch. If Fedora is running, save your work and confirm the switch. If both outlets are off, choose the correct room and confirm power-on. Neither action runs automatically. Once startup is being tracked, **Stop waiting** cancels the queue. Leaving limaboot or losing the controller before launch cancels automatic waiting. Stopping gaming returns to the dashboard without immediately launching again.
+The automatic path always requests **Desktop**. It checks the Windows service and Rubylight before launch. If Fedora is running, save your work and confirm the switch. If both outlets are off, choose the correct room and confirm power-on. Neither action runs automatically. Once startup is being tracked, **Cancel** stops automatic preparation. Leaving limaboot or changing displays, losing focus or disconnecting the last controller before launch cancels automatic waiting. Stopping gaming returns to the dashboard without immediately launching again.
 
 Samsung window metadata and an empty launch rectangle request full screen. Android, DeX and the client can override placement or restore a previous window. The stream uses the client’s own video settings. A PC that only works by LAN address may still need the manual launcher if its private service is unavailable.
 
@@ -29,7 +29,7 @@ If the launcher fails, limaboot attempts to remove its rule immediately. Reopeni
 Configure these in Nightjar once. The launch shortcut does not write client preferences.
 
 - Start with 1080p, 60 fps, SDR, automatic hardware decoding, **Low latency** frame pacing and 15 Mbps on stable local Wi-Fi. Match host frame rate and display refresh. Disable frame generation, recording, picture in picture and persistent overlays for the baseline.
-- For a direct USB-C controller, avoid simultaneously pairing the same controller over Bluetooth. Connect both before launch and test each in the game. Use wired audio or HDMI for predictable audio delay. Leave microphone forwarding off unless needed.
+- For a direct USB-C controller, avoid simultaneously pairing the same controller over Bluetooth. Connect your controllers before launch and test each in the game. Use wired audio or HDMI for predictable audio delay. Leave microphone forwarding off unless needed.
 - On a variable remote path or a warm phone, try 720p60 at 8 Mbps first. If frame delivery is uneven, compare **Balanced** pacing. Test **Ultra low latency** only on a stable path. For 120 fps, check the encoder, phone, hub and display first. Higher rates can increase power and heat.
 - Verify with the same game and scene for 15 minutes on each display. Temporarily enable stream statistics. Compare network loss, decode time, dropped frames and battery drain. Turn statistics off after testing. Stop if Android shows a thermal warning. These are suggested starting values, not measured results.
 

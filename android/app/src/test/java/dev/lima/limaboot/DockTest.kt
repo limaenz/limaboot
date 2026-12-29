@@ -17,6 +17,16 @@ class DockTest {
         assertFalse(docked(true, true, 1, " "))
     }
 
+    @Test fun identicalControllersAndCompositeInterfaces() {
+        for (count in 1..8) {
+            val pads = (1..count).map { Pad(it, it) }
+            assertEquals(count, padCount(pads + Pad(99, 1)))
+            assertEquals(count, padCount(pads.map { it.copy(number = 0) }))
+            assertTrue(docked(true, true, count, "pc"))
+        }
+        assertEquals(0, padCount(emptyList()))
+    }
+
     @Test fun onlyOneVerifiedWindowsStreamCanLaunch() {
         assertTrue(Snapshot(listOf(windows)).readyForDesktop())
         assertFalse(Snapshot(listOf(windows.copy(streamPort = false))).readyForDesktop())

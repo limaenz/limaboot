@@ -18,7 +18,7 @@ The OLED dashboard stacks controls in portrait and separates system actions and 
 
 ## DeX and maintenance
 
-Open limaboot on the landscape external display with a USB or Bluetooth gamepad connected. With a paired PC name, an available Windows service and a verified Rubylight response, limaboot requests a full-screen Desktop session on that display. Switching from Fedora and powering on still require confirmation. See [gaming and updates](docs/gaming.md) for operating limits.
+Open limaboot on the landscape external display with one or more USB or Bluetooth gamepads connected. With a paired PC name, an available Windows service and a verified Rubylight response, limaboot requests a full-screen Desktop session on that display. Switching from Fedora and powering on still require confirmation. See [Samsung DeX setup](docs/dex.md) and [gaming and updates](docs/gaming.md) for operating limits.
 
 For the standalone Android release of Nightjar, choose **Connections → Enable automatic Nightjar updates**. Android may ask you to approve limaboot as an installation source and confirm the first update. See [update behavior and permissions](docs/gaming.md#updates).
 
@@ -55,7 +55,7 @@ The debug APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`.
 
 ## Project status
 
-Experimental version 0.11.1. A Galaxy S25 FE completed Smart Life authorization, linked two outlets and displayed Fedora status and Tuya power readings. Power transitions are covered by mock tests. Live shutdown, cold start, Windows streaming and DeX controllers still need verification with this version.
+Experimental version 0.12.0. A Galaxy S25 FE completed Smart Life authorization, linked two outlets and displayed Fedora status and Tuya power readings. Power transitions are covered by mock tests. Live shutdown, cold start, Windows streaming and DeX controllers still need verification with this version.
 
 ## Contributing
 

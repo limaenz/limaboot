@@ -5,6 +5,7 @@ import android.app.Application
 import android.graphics.Rect
 import android.view.Display
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalWindowInfo
 import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
@@ -300,7 +301,8 @@ class MainActivity : ComponentActivity() {
     private var needsCleanup by mutableStateOf(false)
     private var console by mutableStateOf(false)
 
-    private var autoArmed by mutableStateOf(false)
+    private var autoArmed by mutableStateOf(true)
+    private var launchDisplay: Int? = null
     private var autoQueued by mutableStateOf(false)
 
     private data class PlayRequest(val library: Boolean, val desktop: Boolean, val withoutSilence: Boolean)
@@ -323,8 +325,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         foreground = true
         syncGaming()
-        autoArmed = !settings && !console && !gaming.pending && pendingPlay == null
-        if (autoArmed) panel.refresh()
+        if (!settings && !console && !gaming.pending && pendingPlay == null) panel.refresh()
         if (!gaming.pending && !Installer.running) {
             if (requestingAccess && packageManager.canRequestPackageInstalls()) enableUpdates()
             else if (!settings && !console) Installer.resume(this)
@@ -334,7 +335,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onPause() {
         autoQueued = false
-        autoArmed = false
         Installer.pause()
         if (!Installer.committed) pendingPlay = null
         foreground = false
@@ -424,6 +424,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        autoArmed = savedInstanceState == null
         enableEdgeToEdge()
         runCatching { scheduleChecks() }
         setContent {
@@ -439,19 +440,21 @@ class MainActivity : ComponentActivity() {
                     }
                     val pads = if (foreground) controllerCount() else 0
                     val configuration = LocalConfiguration.current
-                    val screen = window.decorView.display
-                    val external = screen != null && screen.displayId != Display.DEFAULT_DISPLAY &&
-                        screen.flags and Display.FLAG_PRESENTATION != 0
+                    val displayId = if (foreground) currentDock(window.decorView) else null
+                    val external = displayId != null && LocalWindowInfo.current.isWindowFocused
                     val dock = docked(external, configuration.orientation ==
                         android.content.res.Configuration.ORIENTATION_LANDSCAPE, pads, panel.hostName)
                     val eligible = foreground && dock && !settings && !console && panel.shutdownReview == null &&
                         panel.confirmation == null && Role.WINDOWS in panel.config && !gaming.pending
-                    LaunchedEffect(eligible, autoArmed, panel.busy, panel.waiting, panel.state.pc?.role) {
-                        if (autoQueued && !panel.launchDesktop && (!eligible || !panel.waiting)) {
+                    fun sameDock() = eligible && launchDisplay != null && launchDisplay == displayId &&
+                        window.decorView.hasWindowFocus() && window.decorView.dockDisplay() == launchDisplay
+                    LaunchedEffect(eligible, displayId, autoArmed, panel.busy, panel.waiting, panel.state.pc?.role) {
+                        if (autoQueued && !panel.launchDesktop && (!sameDock() || !panel.waiting)) {
                             autoQueued = false
                             if (panel.waiting) panel.stopWatching()
                         }
                         if (eligible && autoArmed && !panel.busy) {
+                            launchDisplay = displayId
                             if (panel.waiting && panel.pendingGoal == Role.WINDOWS) {
                                 autoArmed = false
                                 autoQueued = true
@@ -473,11 +476,14 @@ class MainActivity : ComponentActivity() {
                     LaunchedEffect(panel.confirmation, settings) {
                         if (settings || panel.confirmation != null) pendingPlay = null
                     }
+                    LaunchedEffect(eligible, displayId, pendingPlay, Installer.committed) {
+                        if (pendingPlay?.desktop == true && !Installer.committed && !sameDock()) pendingPlay = null
+                    }
                     LaunchedEffect(foreground, Installer.running, pendingPlay) {
                         val next = pendingPlay
                         if (foreground && !Installer.running && next != null) {
                             pendingPlay = null
-                            if ((!next.desktop || eligible) && !settings && panel.confirmation == null &&
+                            if ((!next.desktop || sameDock()) && !settings && panel.confirmation == null &&
                                 panel.shutdownReview == null && !panel.busy && !panel.waiting) {
                                 if (next.desktop && !panel.desktopStillReady()) {
                                     // Recheck Rubylight only if the prior probe expired.
@@ -492,7 +498,7 @@ class MainActivity : ComponentActivity() {
                         if (foreground && panel.launchDesktop && panel.consumeDesktop()) {
                             val automatic = autoQueued
                             autoQueued = false
-                            if (!automatic || eligible) toggleGaming(desktop = automatic)
+                            if (!automatic || sameDock()) toggleGaming(desktop = automatic)
                         }
                     }
                     LaunchedEffect(foreground, inGame) {
@@ -508,6 +514,11 @@ class MainActivity : ComponentActivity() {
                     }
                     BackHandler(settings, close)
                     if (settings) Connections(panel, close, ::enableUpdates)
+                    else if (autoQueued || pendingPlay?.desktop == true) Preparing(pads, panel.hostName) {
+                        autoQueued = false
+                        pendingPlay = null
+                        panel.leaveDashboard()
+                    }
                     else if (console) Console(window, panel, pads, foreground, gaming.supported, gaming.allowed,
                         inGame, needsCleanup, { toggleGaming(it) }, { play(it, resume = inGame) }) {
                         if (gaming.pending) moveTaskToBack(true)
