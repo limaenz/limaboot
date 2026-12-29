@@ -37,7 +37,7 @@ data class Access(val url: String = "", val key: String = "") {
 }
 
 data class Plug(val relay: String, val watts: Double?, val updated: String,
-                val energyKwh: Double? = null, val energyUpdated: String = "") {
+                val energyKwh: Double? = null, val energyUpdated: String = "", val cloud: Boolean = false) {
     fun energyReading(now: Instant, zone: ZoneId): String? {
         val value = energyKwh?.takeIf { it.isFinite() && it >= 0 } ?: return null
         val time = runCatching { OffsetDateTime.parse(energyUpdated).toInstant() }.getOrNull() ?: return null
@@ -63,13 +63,26 @@ data class Host(
     val streamPort: Boolean,
     val plugs: Map<String, Plug>,
     val challenge: String? = null,
-    val needsUpdate: Boolean = false
+    val needsUpdate: Boolean = false,
+    val direct: Boolean = false
 )
-data class ShutdownReview(val system: Role, val lastRoom: String?, val accepted: Boolean) {
+data class ShutdownReview(val system: Role, val lastRoom: String?, val accepted: Boolean,
+    val requestedAt: Instant = Instant.now(), val loaded: Boolean = false) {
+    fun eligible(status: Snapshot, room: String): Boolean {
+        val elapsed = java.time.Duration.between(requestedAt, status.checkedAt).seconds
+        if (!loaded || elapsed !in 30L..300L) return false
+        if (!accepted || status.pc != null || status.conflict || status.errors.isNotEmpty()) return false
+        if (room !in rooms || lastRoom != roomTitle(room)) return false
+        val hub = status.hub?.takeIf { it.direct } ?: return false
+        val plug = hub.plugs[room] ?: return false
+        return plug.relay == "on" && plug.watts?.let { it in 0.0..5.0 } == true &&
+            hub.plugs[rooms.single { it != room }]?.relay == "off"
+    }
+
     fun guidance(status: Snapshot): String = when {
         status.pc != null || status.conflict -> "A computer is still responding. Leave the plug on."
         !accepted -> "The request was not confirmed. Leave the plug on and check the computer."
-        else -> "Offline does not mean off. Verify a full shutdown and check the correct plug in Smart Life. If unsure, leave it on."
+        else -> "Offline does not mean off. Verify a full shutdown before disconnecting power."
     }
 }
 
@@ -90,7 +103,10 @@ data class Snapshot(val hosts: List<Host> = emptyList(), val errors: List<String
                 else -> null
             }
         } else null
-        return ShutdownReview(computer.role, room, accepted)
+        val loaded = hub?.direct == true && rooms.any {
+            roomTitle(it) == room && (relays[it]?.watts ?: 0.0) > 10.0
+        }
+        return ShutdownReview(computer.role, room, accepted, checkedAt, loaded)
     }
 
     fun verifiedTarget(original: Host, action: String, room: String): Host? {
@@ -100,12 +116,12 @@ data class Snapshot(val hosts: List<Host> = emptyList(), val errors: List<String
             else -> null
         }
         return target?.takeIf {
-            it.role == original.role && it.instance == original.instance &&
-                action in original.actions && action in it.actions && it.challenge != null
+            it.role == original.role && it.instance == original.instance && it.direct == original.direct &&
+                action in original.actions && action in it.actions && (it.challenge != null || it.direct)
         }
     }
 
-    val canStart = computers.isEmpty() && hub != null && "power_on" in hub.actions &&
+    val canStart = computers.isEmpty() && errors.isEmpty() && hub != null && "power_on" in hub.actions &&
         hub.plugs.size == 2 && hub.plugs.values.all { it.relay == "off" }
 }
 
@@ -126,7 +142,7 @@ fun parseHost(role: Role, raw: JSONObject): Host {
 
 object Station {
     private val client = OkHttpClient.Builder().followRedirects(false).retryOnConnectionFailure(false)
-        .connectTimeout(4, TimeUnit.SECONDS).callTimeout(9, TimeUnit.SECONDS).build()
+        .connectTimeout(2, TimeUnit.SECONDS).callTimeout(4, TimeUnit.SECONDS).build()
 
     private fun request(access: Access, body: JSONObject? = null): JSONObject {
         require(access.valid() && access.url.isNotEmpty())
@@ -140,11 +156,58 @@ object Station {
         }
     }
 
-    suspend fun read(config: Map<Role, Access>): Snapshot = coroutineScope {
-        val pending = config.filterValues { it.url.isNotEmpty() }.mapValues { (role, access) ->
-            async(Dispatchers.IO) { runCatching { parseHost(role, request(access)) } }
+    // The legacy Windows service checks loopback. Rubylight can listen only on Tailscale.
+    private fun reachesStream(access: Access): Boolean {
+        val name = access.url.toHttpUrlOrNull()?.host ?: return false
+        return runCatching {
+            val ip = java.net.InetAddress.getAllByName(name).firstOrNull {
+                val b = it.address
+                b.size == 4 && b[0].toInt() == 100 && b[1].toInt() and 255 in 64..127
+            } ?: return false
+            listOf(48989, 47989).any { port ->
+                runCatching {
+                    java.net.Socket().use { socket ->
+                        socket.connect(java.net.InetSocketAddress(ip, port), 600)
+                        socket.soTimeout = 800
+                        val get = "GET /serverinfo HTTP/1.0\r\nHost: $name\r\nConnection: close\r\n\r\n"
+                        socket.getOutputStream().write(get.toByteArray())
+                        val reader = socket.getInputStream().bufferedReader()
+                        val xml = StringBuilder()
+                        val block = CharArray(1024)
+                        while (xml.length < 16384) {
+                            val n = reader.read(block)
+                            if (n < 0) break
+                            xml.append(block, 0, n)
+                            if ("</root>" in xml) break
+                        }
+                        xml.startsWith("HTTP/1.") && " 200 " in xml && "<root" in xml &&
+                            "<appversion>" in xml && "</root>" in xml
+                    }
+                }.getOrDefault(false)
+            }
+        }.getOrDefault(false)
+    }
+
+    internal suspend fun read(config: Map<Role, Access>, direct: (() -> Host)? = null,
+                              probeStream: Boolean = false,
+                              onHost: (Host) -> Unit = {}): Snapshot = coroutineScope {
+        val outlets = direct?.let { async(Dispatchers.IO) { runCatching(it) } }
+        val pending = config.filter { (role, value) -> value.url.isNotEmpty() && (role != Role.PLUGS || direct == null) }.mapValues { (role, access) ->
+            async {
+                val result = withContext(Dispatchers.IO) { runCatching {
+                    val host = parseHost(role, request(access))
+                    if (role == Role.WINDOWS && probeStream) host.copy(streamPort = reachesStream(access))
+                    else host
+                } }
+                if (role != Role.PLUGS) result.onSuccess(onHost)
+                result
+            }
         }
         val results = pending.mapValues { it.value.await() }
+        val cloud = outlets?.await()
+        val hosts = results.values.mapNotNull { it.getOrNull() }.map {
+            if (direct != null) it.copy(plugs = emptyMap()) else it
+        } + listOfNotNull(cloud?.getOrNull())
         val errors = results.mapNotNull { (role, result) ->
             val error = result.exceptionOrNull() ?: return@mapNotNull null
             val reason = when (error.message) {
@@ -152,10 +215,10 @@ object Station {
                 "HTTP 502" -> "integration unavailable"
                 else -> if (error is IOException) "unreachable" else "invalid response"
             }
-            role.title + " · " + reason
+            if (reason == "unreachable" && role != Role.PLUGS) null else role.title + " · " + reason
         }
-        val hosts = results.values.mapNotNull { it.getOrNull() }
-        Snapshot(hosts, errors + hosts.filter { it.needsUpdate }.map { it.role.title + " · Update service for controls" })
+        val warnings = if (cloud?.isFailure == true) listOf("Outlets unavailable") else emptyList()
+        Snapshot(hosts, errors + warnings + hosts.filter { it.needsUpdate }.map { it.role.title + " · Update service for controls" })
     }
 
     suspend fun send(access: Access, host: Host, action: String, room: String) = withContext(Dispatchers.IO) {

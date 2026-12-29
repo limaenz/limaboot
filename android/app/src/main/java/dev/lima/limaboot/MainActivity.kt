@@ -3,10 +3,10 @@ package dev.lima.limaboot
 import android.app.ActivityOptions
 import android.app.Application
 import android.content.Intent
-import android.hardware.input.InputManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.Bundle
 import android.os.SystemClock
-import android.view.InputDevice
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -40,6 +40,50 @@ class Panel(application: Application) : AndroidViewModel(application) {
         emptyMap()
     })
         private set
+    internal val outlets = Outlets(vault)
+    internal var linked by mutableStateOf(runCatching { outlets.linked() }.getOrDefault(false))
+        private set
+    internal var ids by mutableStateOf(runCatching { outlets.mapping() }.getOrDefault(emptyMap()))
+        private set
+    internal var energy by mutableStateOf(emptyMap<String, EnergyWindow>())
+        private set
+
+    var offerVpn by mutableStateOf(false)
+        private set
+
+    private fun vpnMissing(): Boolean {
+        val app = getApplication<Application>()
+        val network = app.getSystemService(ConnectivityManager::class.java) ?: return false
+        val caps = network.getNetworkCapabilities(network.activeNetwork) ?: return false
+        return !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
+            connectIntent().resolveActivity(app.packageManager) != null
+    }
+
+    fun connectIntent() = Intent("com.tailscale.ipn.CONNECT_VPN").setPackage("com.tailscale.ipn")
+
+    fun reloadLink() {
+        linked = outlets.linked()
+        ids = outlets.mapping()
+        energy = emptyMap()
+        state = Snapshot()
+        dismissReview()
+    }
+
+    private suspend fun read(probeStream: Boolean = false, pcOnly: Boolean = false,
+                             onHost: (Host) -> Unit = {}): Snapshot {
+        val mapping = ids
+        val result = if (pcOnly) Station.read(config - Role.PLUGS, probeStream = probeStream)
+            else Station.read(config, if (mapping.isEmpty()) null else ({ outlets.read(mapping) }), probeStream, onHost)
+        offerVpn = result.pc == null && !result.conflict && config.keys.any { it != Role.PLUGS } && vpnMissing()
+        if (pcOnly) return result
+        energy = result.hub?.takeIf { it.direct }?.plugs.orEmpty().mapNotNull { (room, plug) ->
+            val sample = plug.watts?.takeIf { plug.relay == "on" } ?: return@mapNotNull null
+            room to (energy[room]?.next(result.checkedAt, sample)
+                ?: EnergyWindow(result.checkedAt, result.checkedAt, sample))
+        }.toMap()
+        return result
+    }
+
     var state by mutableStateOf(Snapshot())
         private set
     var busy by mutableStateOf(false)
@@ -63,15 +107,20 @@ class Panel(application: Application) : AndroidViewModel(application) {
 
     fun leaveDashboard() {
         backgroundRead?.cancel()
+        if (waiting) stopWatching()
+        launchDesktop = false
         confirmation = null
         session++
     }
 
     fun refreshLive() {
-        if (config.isEmpty() || busy || waiting || confirmation != null || backgroundRead?.isActive == true) return
+        if ((config.isEmpty() && ids.isEmpty()) || busy || waiting || confirmation != null || backgroundRead?.isActive == true) return
         backgroundRead = viewModelScope.launch {
-            val result = Station.read(config)
-            if (confirmation == null) state = result
+            val result = read()
+            if (confirmation == null) {
+                state = result
+                if (result.pc != null && notice.startsWith("Still unreachable")) notice = ""
+            }
         }
     }
 
@@ -94,7 +143,12 @@ class Panel(application: Application) : AndroidViewModel(application) {
         busy = true
         viewModelScope.launch {
             try {
-                state = Station.read(config)
+                val seen = mutableListOf<Host>()
+                state = read { host ->
+                    seen.add(host.copy(actions = emptySet()))
+                    // Keep the last timestamped reading visible while the other OS times out.
+                    state = Snapshot(seen + listOfNotNull(state.hub), checkedAt = state.checkedAt)
+                }
                 notice = ""
             } finally {
                 busy = false
@@ -111,24 +165,38 @@ class Panel(application: Application) : AndroidViewModel(application) {
         busy = true
         viewModelScope.launch {
             try {
-                val fresh = Station.read(config)
+                val fresh = read(pcOnly = item.action == "switch")
                 state = fresh
                 if (session != startSession || !item.current(SystemClock.elapsedRealtime())) {
                     notice = "Confirmation expired. Check the status and try again."
                     return@launch
                 }
-                val target = fresh.verifiedTarget(item.host, item.action, item.room)
+                val target = if (item.action == "disconnect") {
+                    fresh.hub?.takeIf { it.direct && shutdownReview?.eligible(fresh, item.room) == true }
+                } else fresh.verifiedTarget(item.host, item.action, item.room)
                 if (target == null) {
                     notice = "Status changed. Check your PC."
                     return@launch
                 }
                 if (item.action == "shutdown") shutdownReview = fresh.shutdownReview(false)
-                Station.send(config.getValue(target.role), target, item.action, item.room)
+                if (target.direct) {
+                    val mapping = ids
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        outlets.switch(mapping, item.room, item.action == "power_on")
+                    }
+                    delay(1200)
+                    state = read()
+                    if (item.action == "disconnect") {
+                        if (state.hub?.plugs?.get(item.room)?.relay == "off") dismissReview()
+                        else notice = "Outlet change unconfirmed."
+                        return@launch
+                    }
+                } else Station.send(config.getValue(target.role), target, item.action, item.room)
                 notice = "Request accepted. Waiting for an update."
                 if (item.action == "shutdown") {
                     shutdownReview = fresh.shutdownReview(true)
                     delay(2500)
-                    state = Station.read(config)
+                    state = read()
                     notice = ""
                 } else {
                     val goal = when (item.host.role) {
@@ -137,48 +205,63 @@ class Panel(application: Application) : AndroidViewModel(application) {
                         Role.PLUGS -> null
                     }
                     val targetRole = goal ?: Role.WINDOWS
+                    if (session != startSession) return@launch
                     if (targetRole in config) watch(targetRole)
                     else notice = "Request accepted. Connect the " + targetRole.title + " service to track startup."
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (_: Exception) {
-                notice = if (shutdownReview == null) "Request unconfirmed. Refresh before trying again." else ""
-                state = Station.read(config)
+                notice = "Request unconfirmed. Refresh before trying again."
+                state = read()
             } finally {
                 busy = false
             }
         }
     }
 
-    fun watch(goal: Role? = null, playWhenReady: Boolean = false) {
+    var pendingGoal by mutableStateOf<Role?>(null)
+        private set
+    var playRequested by mutableStateOf(false)
+        private set
+
+    fun queuePlay() {
+        if (waiting && pendingGoal == Role.WINDOWS) playRequested = true
+    }
+
+    fun watch(goal: Role? = null) {
         if (waiting || config.keys.none { it != Role.PLUGS }) {
             if (!waiting) notice = "Connect a PC to monitor startup."
             return
         }
         backgroundRead?.cancel()
+        pendingGoal = goal
+        playRequested = false
         waiting = true
         launchDesktop = false
-        notice = if (playWhenReady) "Waiting for Windows and Rubylight…" else "Waiting for startup…"
+        notice = ""
         monitor = viewModelScope.launch {
             try {
-                val reached = kotlinx.coroutines.withTimeoutOrNull(150_000) {
+                val reached = kotlinx.coroutines.withTimeoutOrNull(240_000) {
                     while (true) {
-                        state = Station.read(config)
-                        val pc = state.pc
-                        if (playWhenReady && pc?.role == Role.FEDORA) {
-                            notice = "Fedora started. Confirm a restart into Windows to play."
-                            return@withTimeoutOrNull true
-                        }
-                        if (pc != null && (goal == null || pc.role == goal) && (!playWhenReady || pc.streamPort)) {
-                            notice = pc.role.title + " responded."
+                        val checkingStream = playRequested
+                        val result = read(probeStream = checkingStream, pcOnly = checkingStream)
+                        if (checkingStream != playRequested) continue
+                        state = result
+                        val pc = result.pc
+                        if (pc != null && (goal == null || pc.role == goal) && (!playRequested || pc.streamPort)) {
+                            notice = ""
                             desktopDeadline = SystemClock.elapsedRealtime() + 15_000
-                            launchDesktop = playWhenReady
+                            launchDesktop = playRequested
                             return@withTimeoutOrNull true
                         }
-                        delay(4000)
+                        delay(6000)
                     }
                 }
-                if (reached == null) notice = "Timed out. Check Tailscale."
+                if (reached == null) notice = "Still unreachable. Check Wi-Fi or Tailscale."
             } finally {
+                pendingGoal = null
+                playRequested = false
                 waiting = false
             }
         }
@@ -186,7 +269,7 @@ class Panel(application: Application) : AndroidViewModel(application) {
 
     fun stopWatching() {
         monitor?.cancel()
-        notice = "Monitoring stopped."
+        notice = ""
     }
 
     fun consumeDesktop(): Boolean {
@@ -195,52 +278,20 @@ class Panel(application: Application) : AndroidViewModel(application) {
     }
 }
 
-class MainActivity : ComponentActivity(), InputManager.InputDeviceListener {
+class MainActivity : ComponentActivity() {
     private val panel by viewModels<Panel>()
-    private val scenes by lazy { Scenes(this) }
-
-    override fun onStart() {
-        super.onStart()
-        scenes.start()
-    }
-
-    override fun onStop() {
-        scenes.stop()
-        super.onStop()
-    }
-
-    @Deprecated("Required for AppWidgetHost configuration results")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        scenes.result(requestCode, resultCode)
-    }
-
-    private val inputs by lazy { getSystemService(InputManager::class.java) }
-    private var pads by mutableIntStateOf(0)
     private var foreground by mutableStateOf(false)
-
-    private fun countPads() {
-        pads = inputs.inputDeviceIds.asSequence().mapNotNull { inputs.getInputDevice(it) }.count {
-            !it.isVirtual && (it.supportsSource(InputDevice.SOURCE_GAMEPAD) || it.supportsSource(InputDevice.SOURCE_JOYSTICK))
-        }
-    }
-
-    override fun onInputDeviceAdded(deviceId: Int) = countPads()
-    override fun onInputDeviceRemoved(deviceId: Int) = countPads()
-    override fun onInputDeviceChanged(deviceId: Int) = countPads()
+    private var settings by mutableStateOf(false)
 
     override fun onResume() {
         super.onResume()
         foreground = true
-        inputs.registerInputDeviceListener(this, null)
-        countPads()
-        panel.refresh()
+        if (!settings) panel.refresh()
     }
 
     override fun onPause() {
         foreground = false
         panel.leaveDashboard()
-        inputs.unregisterInputDeviceListener(this)
         super.onPause()
     }
 
@@ -268,7 +319,6 @@ class MainActivity : ComponentActivity(), InputManager.InputDeviceListener {
         setContent {
             MaterialTheme(colorScheme = stationColors) {
                 Surface(color = stationColors.background, modifier = Modifier.fillMaxSize()) {
-                    var settings by remember { mutableStateOf(false) }
                     LaunchedEffect(foreground, settings) {
                         if (foreground && !settings) {
                             while (true) {
@@ -282,18 +332,14 @@ class MainActivity : ComponentActivity(), InputManager.InputDeviceListener {
                             play()
                         }
                     }
-                    val close = { settings = false }
+                    val close = { settings = false; panel.refresh() }
                     DisposableEffect(settings) {
                         if (settings) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
                         onDispose { window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
                     }
                     BackHandler(settings, close)
                     if (settings) Connections(panel, close)
-                    else {
-                        val smartLife = { openApp("com.tuya.smartlife", "com.tuya.smart") }
-                        Dashboard(panel, pads, { panel.leaveDashboard(); settings = true }, ::play, scenes::open, smartLife)
-                        scenes.Sheet(smartLife)
-                    }
+                    else Dashboard(panel, { panel.leaveDashboard(); settings = true }, ::play)
                 }
             }
         }

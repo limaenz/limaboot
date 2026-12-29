@@ -131,6 +131,6 @@ systemctl --user restart limaboot.service
 
 ## Optional independent plug service
 
-The [Smart Life widget](../README.md#tap-to-run) needs no independent host. The following alternative uses a separate Home Assistant host for service-managed power-on and readings while the desktop is off. Configure a separate instance with its own `LIMABOOT_KEY`, `LIMABOOT_LOGIN`, `LIMABOOT_PORT`, local HTTP port `LIMABOOT_HA_PORT` (default 18123), `LIMABOOT_HA_TOKEN` and `LIMABOOT_ENABLED=1`. Keep the Home Assistant token on that host. The standalone service expects the four example entity IDs above. Publish the new port privately and add its URL under **Smart plugs**.
+The [direct Android integration](../README.md#link-the-outlets) needs no independent host. The following alternative uses a separate Home Assistant host for service-managed power-on and readings while the desktop is off. Configure a separate instance with its own `LIMABOOT_KEY`, `LIMABOOT_LOGIN`, `LIMABOOT_PORT`, local HTTP port `LIMABOOT_HA_PORT` (default 18123), `LIMABOOT_HA_TOKEN` and `LIMABOOT_ENABLED=1`. Keep the Home Assistant token on that host. The standalone service expects the four example entity IDs above. Publish the new port privately. Existing **Smart plugs** profiles remain editable. New installations use direct pairing.
 
 The independent service controls offer power-on only when both plugs report off and no PC answers. The service checks both relays again before sending a single turn-on command. Test with an unloaded plug before connecting a computer.

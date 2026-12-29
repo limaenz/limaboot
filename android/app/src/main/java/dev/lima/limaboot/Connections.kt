@@ -25,7 +25,7 @@ fun Connections(panel: Panel, close: () -> Unit) {
         val services: @Composable ColumnScope.() -> Unit = {
             Section("SERVICES")
             Text("Enter the private Tailscale Serve URL and key for each service.", color = ash, fontSize = 15.sp)
-            Role.entries.forEach { role ->
+            Role.entries.filter { it != Role.PLUGS || it in values }.forEach { role ->
                 val access = values[role] ?: Access()
                 val open = expanded == role
                 Column(Modifier.fillMaxWidth().glass()) {
@@ -55,7 +55,9 @@ fun Connections(panel: Panel, close: () -> Unit) {
                 }
             }
         }
+        val pairing = remember(panel) { movableContentOf { Pairing(panel) } }
         val shortcuts: @Composable ColumnScope.() -> Unit = {
+            pairing()
             Section("NIGHTJAR")
             OutlinedTextField(host, { host = it.take(128) }, Modifier.fillMaxWidth(),
                 label = { Text("Paired PC name") }, singleLine = true,

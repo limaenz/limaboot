@@ -30,18 +30,30 @@ class Vault(context: Context) {
         config.forEach { (role, access) ->
             data.put(role.id, JSONObject().put("url", access.url).put("key", access.key))
         }
+        write("config", data)
+    }
+
+    @Suppress("UseKtx") // A failed synchronous commit must be reported to the caller.
+    fun write(slot: String, data: JSONObject) {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, key())
         val encrypted = cipher.iv + cipher.doFinal(data.toString().toByteArray())
-        check(preferences.edit().putString("config", Base64.encodeToString(encrypted, Base64.NO_WRAP)).commit())
+        check(preferences.edit().putString(slot, Base64.encodeToString(encrypted, Base64.NO_WRAP)).commit())
     }
 
-    fun load(): Map<Role, Access> {
-        val saved = preferences.getString("config", null) ?: return emptyMap()
+    @Suppress("UseKtx")
+    fun forget(slot: String) = check(preferences.edit().remove(slot).commit())
+
+    fun read(slot: String): JSONObject? {
+        val saved = preferences.getString(slot, null) ?: return null
         val bytes = Base64.decode(saved, Base64.NO_WRAP)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, bytes, 0, 12))
-        val data = JSONObject(String(cipher.doFinal(bytes, 12, bytes.size - 12)))
+        return JSONObject(String(cipher.doFinal(bytes, 12, bytes.size - 12)))
+    }
+
+    fun load(): Map<Role, Access> {
+        val data = read("config") ?: return emptyMap()
         return Role.entries.associateWith {
             val value = data.optJSONObject(it.id)
             Access(value?.getString("url").orEmpty(), value?.getString("key").orEmpty())

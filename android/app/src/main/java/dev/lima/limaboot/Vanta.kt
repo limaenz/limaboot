@@ -1,17 +1,15 @@
 package dev.lima.limaboot
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.unit.dp
-import kotlin.math.*
 
 val ash = Color(0xFFB0B0B0)
 val steel = Color(0xFF8D8D8D)
@@ -98,35 +96,4 @@ fun Glyph(symbol: Symbol, sizeDp: Int = 24, ink: Color = Color.White) {
             }
         }
     }
-}
-
-// Cache the contour paths until the available display size changes.
-@Composable
-fun Signal(modifier: Modifier) {
-    Spacer(modifier.drawWithCache {
-        val width = size.width
-        val height = size.height
-        val lines = (0..63).map { i ->
-            val t = i / 63.0
-            val path = Path()
-            for (j in 0..320) {
-                val x = j / 320.0
-                val phase = (x * 2.2 - t * .72) * PI
-                val envelope = sin(PI * x).pow(1.35)
-                val y = .49 + (t - .5) * .38 +
-                    envelope * (.23 * cos(phase) + .12 * sin(phase * 1.7 + t * 3.2) +
-                        .13 * cos(x * 11.0 + t * 2.6))
-                val px = width * x.toFloat()
-                val py = height * (.53f + (y.toFloat() - .49f) * .83f)
-                if (j == 0) path.moveTo(px, py) else path.lineTo(px, py)
-            }
-            path to (.15 + .65 * (1 - t).pow(1.6)).toFloat()
-        }
-        val fade = Brush.horizontalGradient(0f to Color.Transparent, .22f to Color.White,
-            .8f to Color.White, 1f to Color.Transparent)
-        val stroke = Stroke(.55.dp.toPx())
-        onDrawBehind {
-            lines.forEach { (path, alpha) -> drawPath(path, fade, alpha = alpha, style = stroke) }
-        }
-    })
 }
