@@ -20,6 +20,8 @@ import org.junit.Test
 
 @OptIn(ExperimentalTestApi::class)
 class DashboardTest {
+    companion object { @org.junit.BeforeClass @JvmStatic fun awake() = KeepAwake.register() }
+
     @get:Rule val ui = createComposeRule()
     private val pc = Host(Role.WINDOWS, "pc", setOf("switch", "shutdown"), true, emptyMap())
     private val panel = object : DashboardPort {

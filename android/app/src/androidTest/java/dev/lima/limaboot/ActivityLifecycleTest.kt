@@ -11,6 +11,8 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ActivityLifecycleTest {
+    companion object { @org.junit.BeforeClass @JvmStatic fun awake() = KeepAwake.register() }
+
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
 
     private fun launch(): ActivityScenario<MainActivity> {
