@@ -2,9 +2,17 @@
 
 Baseline [0.17.0](https://github.com/limaenz/limaboot/tree/b07dc5559b72b26a07fafdcf50f0acf237579ee0). The initial review below describes the baseline. The delivery order includes outstanding field work. The [runtime architecture](architecture.md) and [field record](quality.md) describe the current build.
 
-## 0.20.0 candidate
+## 0.21.0
 
-The previous build covered shutdown and review only. This candidate adds a separately confirmed restart on a later visit, a five-minute boot guard and focus-aware Windows startup. Physical calibration of the 5 W ceiling and visible-window behavior on DeX are pending. Keep the manual confirmation even after calibration.
+- Borderless detection reads the window caption. The app points to the DeX control that works and stops offering one that the OS refused.
+- The activity report records the field session by itself, including outlet watts with no PC responding.
+- The release gates run on GitHub for every pull request and every change to main.
+
+The owner-operated session is the remaining step. Its [checklist](quality.md#first-owner-operated-session) no longer needs handwritten timings.
+
+## Delivered in 0.20.0
+
+The previous build covered shutdown and review only. This version adds a separately confirmed restart on a later visit, a five-minute boot guard and focus-aware Windows startup. Physical calibration of the 5 W ceiling and visible-window behavior on DeX are pending. Keep the manual confirmation even after calibration.
 
 ## Delivered in 0.19.0
 

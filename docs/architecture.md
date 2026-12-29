@@ -50,6 +50,10 @@ One Compose effect evaluates the boot watcher and its launch ticket. Loss of the
 - Samsung owns desktop chrome and wallpaper. The live TV path does not require developer tools. Use the optional placement diagnostic only on a trusted test device.
 - The Windows agent operates independently of Fedora. Keep GRUB on Windows by default. Never install streaming tools on Fedora to validate Windows behavior.
 
+## Streaming state
+
+limaboot verifies that Rubylight answers. It does not read whether a stream is active. Rubylight's session endpoint needs a scoped token. On the reviewed installation its console listens only on the tailnet address while its certificate covers only loopback names. Reading it would add a stored secret and a certificate exception for information that changes no decision. Every power action already requires a matching Windows instance, a fresh challenge and a confirmation.
+
 ## Change standard
 
 Add a failing regression case before fixing an observed behavior. Keep new transport effects outside composables. Make retries explicit for state changes. Keep active credentials, private addresses and test reports out of Git. Update [quality checks](quality.md) and operator instructions with control changes. Require an explicit hardware result before marking an untested path verified.

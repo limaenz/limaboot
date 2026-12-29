@@ -22,7 +22,7 @@ Use one desktop with auto-hide for status bar and taskbar, HDMI audio and the [S
 
 The phone and monitor share one power dashboard. A narrow window stacks the PC and outlet sections. A wide window uses two columns. The DeX dashboard adds the Desktop action. Open the monitor icon for **Display and controls**. It shows the output mode and nominal refresh rate, safe area in window pixels, detected controller count and a local session report. The output refresh rate is independent of decoded game FPS. **Check fit** draws a white edge, 2.5% and 5% inset guides and a circle. Missing edges can indicate cropping. A stretched circle suggests nonuniform scaling. A 1920 × 1080 task may still have a desktop caption.
 
-Use **Display and controls → Full screen** when available. If the caption remains, use the Samsung window menu. [Placement diagnostics](dex-platform.md#field-notes-and-reproducible-checks) distinguish full bounds from a fullscreen task. The optional development helper is not part of the daily flow. Recheck after reconnection.
+If a title bar remains, limaboot shows the full-screen icon to select at the top right of its window. One selection lasts while the window stays open, including a visit to Nightjar. Nightjar opens in its own window and may need the same selection once. **Display and controls → Full screen** appears only on builds that accept a request from the app. [Placement diagnostics](dex-platform.md#field-notes-and-reproducible-checks) distinguish full bounds from a fullscreen task. The optional development helper is not part of the daily flow. Recheck after reconnection.
 
 ## Match the TV and stream
 

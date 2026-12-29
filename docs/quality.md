@@ -16,10 +16,11 @@ Run from the repository root with JDK 17, Python 3.10+, Android SDK 36, platform
 | Decision tables | ConsoleSessionTest, PolicyTest and DockTest | All display, focus, rotation, room, action and boot combinations pass. |
 | Integration | StationTest, OutletsTest, update and session tests | Malformed responses fail closed. Storage, expiry, versions, update cancellation and reading windows are checked. |
 | Protocol E2E | SessionE2ETest | The JVM launches loopback Python fixtures, parses real HTTP responses, issues commands, checks replay rejection and confirms the selected outlet stays on. Real subprocess effects, sockets to Rubylight and outlet operations are mocked. Deployed TLS, Samsung services and live streaming are outside this gate. |
+| Activity report | SessionReportTest | Entries are bounded by count and age, survive damaged storage and omit unchanged readings. A long wait cannot displace the session milestones. Watts require no responding PC, no error and a single powered direct outlet. |
 | Packaging | Release R8, Android lint and tools/verify.py | Release APK under 2 MiB, valid archive, no private key files, no new permission names, no errors, no unreviewed lint categories, all required JVM suites present with no skipped cases. Review dependency and target SDK advisories separately. |
 | Android UI | `./tools/check-device SERIAL` | Supply one unlocked device with display 0 awake. The runner checks both before installation. The runner installs only QA packages, refuses an existing QA install and removes its own packages on exit. Require an explicit passing instrumentation result. |
 
-The Android suite checks the official Nightjar signature and shortcut when installed. It does not launch a stream. The Android suite uses the real composables with an isolated port. It injects logical window sizes, display changes, A presses and D-pad input. Cancel must receive confirmation focus. Down from Resume Desktop must reach the keep-on action. Actual HDMI, device rotation, controller mapping and task placement still require observation. Run the host gate before the device gate. Avoid running both builds concurrently.
+The Android suite checks the official Nightjar signature and shortcut when installed. It does not launch a stream. The Android suite uses the real composables with an isolated port. It injects logical window sizes, display changes, A presses and D-pad input. Cancel must receive confirmation focus. Down from Resume Desktop must reach the keep-on action. Actual HDMI, device rotation, controller mapping and task placement still require observation. Run the host gate before the device gate. Avoid running both builds concurrently. [GitHub](../.github/workflows/check.yml) runs the host gate on pull requests and on main, including the PowerShell checks. It never touches a device or live power.
 
 ## Manual regression matrix
 
@@ -70,13 +71,13 @@ The expanded QA run passed 19 tests in 21.474 seconds on the same S25 FE. Activi
 
 ## First owner-operated session
 
-**This PC also hosts T3 Code on Fedora.** Switching to Windows or shutting Fedora down ends the local development session and its agents. Keep this checklist on your phone, record observations there and report them after Fedora is back.
+**This PC also hosts T3 Code on Fedora.** Switching to Windows or shutting Fedora down ends the local development session and its agents. Keep this checklist on your phone. limaboot records the times and watts under **Connections → Activity**. Use **Copy report** there and share it after Fedora is back. Write down only what the app cannot see: physical shutdown, automatic sign-in and how the game felt.
 
 Use the reviewed build after device QA. Record the build, date, room, display mode and controller count. Only the owner operates real power controls. Stop on uncertainty, sleep, updates, a mismatched room or an unexpected reading. Never infer shutdown from network loss or a low reading. Leave the 5 W ceiling unchanged until field measurements have been reviewed.
 
 | Step | Result and observations |
 | --- | --- |
-| Physically confirm full shutdown. Record the powered room's watts every 30 seconds for at least three minutes. Verify the other relay is off. | Pending · times and watts |
+| Physically confirm full shutdown. Keep the dashboard open for at least three minutes so it records the powered room's watts. Verify the other relay is off. | Pending · times and watts |
 | Select Restart outlet only if eligible and still physically off. Verify the room before confirming. Start timing at confirmation. | Pending · room and relay sequence |
 | Record when Windows responds and when Rubylight becomes ready. | Pending · seconds to each |
 | Check whether Windows signed in automatically. | Pending · yes or no |

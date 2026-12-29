@@ -32,7 +32,11 @@ If the launcher fails, limaboot attempts to remove its rule immediately. Reopeni
 
 ## Local session report
 
-Open **Display and controls** on the external dashboard after a session. The report contains up to 12 elapsed-time entries, starting over on a new start request. It retains fixed event labels only. **Clear report** removes the entries. No background sampler runs during gameplay. Returning to limaboot records the activity lifecycle, even if the user only switched apps. Player requested means Android accepted the launch. Neither event proves frame delivery.
+limaboot records its own timeline, so a field session needs no handwritten notes. Open **Display and controls** on the external dashboard or **Connections** on the phone. **Activity** keeps up to 60 entries from the last 48 hours with the local time, a fixed label and, for an outlet reading, the watts. It covers start requests, accepted switches and shutdowns, verified outlet changes, the first Windows response, the player request and the return.
+
+A reading is recorded only while the dashboard is open, no computer responds and a single outlet is on. A long wait keeps the first reading and the latest eleven. Identical consecutive readings are stored once, so a repeated cloud value is not new evidence. Readings never authorize a power command.
+
+**Copy report** places the text on the clipboard. **Clear report** removes it. The report holds no host names, addresses, account data or device IDs, and the app never sends it. No background sampler runs during gameplay. Returning to limaboot records the activity lifecycle, even if the user only switched apps. Player requested means Android accepted the launch. Neither event proves frame delivery.
 
 After **Stop gaming**, review the dashboard. Leave the outlet on unless you independently verify full shutdown and the control becomes available. A powered outlet does not start an already shut-down PC. Choose Done to leave the review. If a restart was interrupted, refresh. When both outlets report off, select the correct room and use Power on. Never assume the previous command succeeded.
 
