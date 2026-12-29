@@ -3,6 +3,12 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 git diff --check HEAD
+if command -v pwsh >/dev/null; then
+    pwsh -NoProfile -File agent/test-windows-check.ps1
+    pwsh -NoProfile -File agent/test-windows-task.ps1
+else
+    echo "PowerShell checks skipped. Install pwsh to validate Windows fixtures."
+fi
 python3 -B -m unittest discover -s agent
 python3 -B -m unittest discover -s android/tools
 ./android/gradlew -p android --console=plain :app:testDebugUnitTest :app:lintDebug \

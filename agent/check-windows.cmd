@@ -5,7 +5,7 @@ cd /d "%SystemRoot%\System32" || exit /b 1
 echo limaboot - local checks only. No installation or power commands.
 "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -Command ^
   "$ErrorActionPreference = 'Stop';" ^
-  "$report = [ordered]@{format = 1; checkedUtc = [datetime]::UtcNow.ToString('o'); python = 'unknown'; tailscale = 'unknown'; serve8443 = 'unknown'; agent18789 = 'unknown'; stream47989 = 'unknown'; setup = 'unknown'; policy = 'unknown'};" ^
+  "$report = [ordered]@{format = 2; checkedUtc = [datetime]::UtcNow.ToString('o'); python = 'unknown'; tailscale = 'unknown'; serve8443 = 'unknown'; agent18789 = 'unknown'; stream47989 = 'unknown'; stream48989 = 'unknown'; setup = 'unknown'; policy = 'unknown'};" ^
   "try {" ^
   "  $report.policy = (Get-ExecutionPolicy).ToString();" ^
   "  $report.setup = if (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'limaboot')) { 'existing-folder' } else { 'absent' };" ^
@@ -20,6 +20,7 @@ echo limaboot - local checks only. No installation or power commands.
   "  $listeners = [System.Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners();" ^
   "  $report.agent18789 = if ($listeners.Port -contains 18789) { 'occupied' } else { 'free' };" ^
   "  $report.stream47989 = if ($listeners.Port -contains 47989) { 'listening' } else { 'no-listener' };" ^
+  "  $report.stream48989 = if ($listeners.Port -contains 48989) { 'listening' } else { 'no-listener' };" ^
   "} catch {};" ^
   "try {" ^
   "  if (Get-Command tailscale.exe -CommandType Application -ErrorAction SilentlyContinue) {" ^

@@ -8,6 +8,14 @@
 
 `Station.kt` parses role-specific capabilities and verifies identities. The Android transport accepts private Tailscale HTTPS URLs and disallows redirects and connection retries. The loopback agent consumes challenges and changes instance after a command. A successful status response from Windows alone does not prove that Rubylight can stream. Probe its server information before handoff. DeX startup checks every six seconds with a four-minute deadline. A probe older than 15 seconds must be repeated after an update.
 
+## Console lifecycle
+
+[ConsoleSession](../android/app/src/main/java/dev/lima/limaboot/ConsoleSession.kt) owns the console phase. Start and resume create distinct in-memory tickets. Each ticket belongs to one display and can be consumed once. A pause drops unfinished attempts and prompts. Only an active interruption rule or its cleanup obligation can be recovered on resume. An active session tracks local ownership of that rule. Nightjar owns actual playback.
+
+MainActivity handles Android lifecycle callbacks, focus, display routing and the external intent. Panel handles reads, cancellation and authenticated commands. The startup check verifies the installed client certificate and exported activity before accepting a gaming request and again at dispatch. Startup can cancel uncommitted maintenance. Android owns committed installations.
+
+Both shutdown flows consume a ShutdownRequest. Optional outlet evidence is collected before acquiring the fresh PC challenge. A failed cloud read disables the disconnect option. The user may still request OS shutdown. If shutdown is acknowledged, the review begins at acknowledgement time. A room change, loss of the loaded outlet, conflicting hosts, an observed return online after going offline or expiry closes the review. A fresh reading and a separate explicit confirmation are required before any relay-off command. Losing an acknowledgement never triggers an automatic retry.
+
 ## Transitions
 
 | Observation | Requested action | Required evidence | Failure behavior |

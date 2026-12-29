@@ -92,7 +92,11 @@ internal class Panel(application: Application) : AndroidViewModel(application), 
     override var shutdownReview by mutableStateOf<ShutdownReview?>(null)
         private set
 
+    private var offlineObserved = false
+
     override fun dismissReview() {
+        if (shutdownReview != null) notice = ""
+        offlineObserved = false
         shutdownReview = null
     }
 
@@ -115,7 +119,7 @@ internal class Panel(application: Application) : AndroidViewModel(application), 
         backgroundRead = viewModelScope.launch {
             val result = read()
             if (confirmation == null) {
-                state = result
+                publish(result)
                 if (result.pc != null && notice.startsWith("Still unreachable")) notice = ""
             }
         }
@@ -137,6 +141,15 @@ internal class Panel(application: Application) : AndroidViewModel(application), 
         return true
     }
 
+    private fun publish(result: Snapshot) {
+        state = result
+        val review = shutdownReview ?: return
+        if (!review.retain(result, offlineObserved)) {
+            dismissReview()
+            notice = ""
+        } else if (result.pc == null) offlineObserved = true
+    }
+
     override fun refresh() {
         if (busy || waiting || confirmation != null) return
         backgroundRead?.cancel()
@@ -144,11 +157,12 @@ internal class Panel(application: Application) : AndroidViewModel(application), 
         viewModelScope.launch {
             try {
                 val seen = mutableListOf<Host>()
-                state = read { host ->
+                val result = read { host ->
                     seen.add(host.copy(actions = emptySet()))
                     // Keep the last timestamped reading visible while the other OS times out.
                     state = Snapshot(seen + listOfNotNull(state.hub), checkedAt = state.checkedAt)
                 }
+                publish(result)
                 notice = ""
             } finally {
                 busy = false
@@ -161,6 +175,11 @@ internal class Panel(application: Application) : AndroidViewModel(application), 
         confirmation = null
         val startSession = session
         if (busy || waiting) return
+        if (item.action == "shutdown") {
+            if (!item.playAfter && "shutdown" in item.host.actions)
+                shutdown(ShutdownRequest(item.host.role, item.host.instance, item.createdAt))
+            return
+        }
         backgroundRead?.cancel()
         busy = true
         viewModelScope.launch {
@@ -175,10 +194,14 @@ internal class Panel(application: Application) : AndroidViewModel(application), 
                     fresh.hub?.takeIf { it.direct && shutdownReview?.eligible(fresh, item.room) == true }
                 } else fresh.verifiedTarget(item.host, item.action, item.room)
                 if (target == null || (item.playAfter && !item.validGamingAction())) {
+                    if (item.action == "disconnect") dismissReview()
                     notice = "Status changed. Check your PC."
                     return@launch
                 }
-                if (item.action == "shutdown") shutdownReview = fresh.shutdownReview(false)
+                if (item.action == "disconnect") {
+                    dismissReview()
+                    notice = ""
+                }
                 if (target.direct) {
                     val mapping = ids
                     kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -197,22 +220,15 @@ internal class Panel(application: Application) : AndroidViewModel(application), 
                     }
                 } else Station.send(config.getValue(target.role), target, item.action, item.room)
                 notice = "Request accepted. Waiting for an update."
-                if (item.action == "shutdown") {
-                    shutdownReview = fresh.shutdownReview(true)
-                    delay(2500)
-                    state = read()
-                    notice = ""
-                } else {
-                    val goal = when (item.host.role) {
-                        Role.FEDORA -> Role.WINDOWS
-                        Role.WINDOWS -> Role.FEDORA
-                        Role.PLUGS -> null
-                    }
-                    val targetRole = goal ?: Role.WINDOWS
-                    if (session != startSession) return@launch
-                    if (targetRole in config) watch(targetRole, item.playAfter)
-                    else notice = "Request accepted. Connect the " + targetRole.title + " service to track startup."
+                val goal = when (item.host.role) {
+                    Role.FEDORA -> Role.WINDOWS
+                    Role.WINDOWS -> Role.FEDORA
+                    Role.PLUGS -> null
                 }
+                val targetRole = goal ?: Role.WINDOWS
+                if (session != startSession) return@launch
+                if (targetRole in config) watch(targetRole, item.playAfter)
+                else notice = "Request accepted. Connect the " + targetRole.title + " service to track startup."
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -232,26 +248,47 @@ internal class Panel(application: Application) : AndroidViewModel(application), 
         return read(probeStream = true, pcOnly = true).canResumeDesktop(instance)
     }
 
-    fun stopSession(instance: String?) {
-        if (busy || waiting) return
+    fun stopSession(instance: String?) =
+        shutdown(ShutdownRequest(Role.WINDOWS, instance, SystemClock.elapsedRealtime()))
+
+    private fun shutdown(request: ShutdownRequest) {
+        if (busy || waiting || confirmation != null || shutdownReview != null) return
         backgroundRead?.cancel()
+        dismissReview()
         val token = session
+        val mapping = ids
         busy = true
-        notice = "Checking Windows…"
+        notice = "Checking PC…"
         viewModelScope.launch {
             try {
-                val fresh = read(pcOnly = true)
-                state = fresh
-                val host = fresh.sessionShutdown(instance)
-                if (token != session || host == null) {
-                    notice = "Session ended. Windows could not be verified. No shutdown sent."
+                // Read optional outlet evidence first. A slow cloud must never age a challenge.
+                val hub = if (mapping.isEmpty()) null else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching { outlets.read(mapping) }.getOrNull()
+                }
+                if (token != session) {
+                    notice = "Shutdown canceled. Check the PC."
                     return@launch
                 }
-                Station.send(config.getValue(Role.WINDOWS), host, "shutdown", "")
-                notice = "Windows accepted shutdown. Outlet left on."
+                val pc = read(pcOnly = true)
+                val fresh = pc.copy(hosts = pc.hosts + listOfNotNull(hub))
+                state = fresh
+                val host = request.claim(fresh, SystemClock.elapsedRealtime())
+                if (token != session || host == null) {
+                    notice = "Could not verify the PC. No shutdown sent."
+                    return@launch
+                }
+                shutdownReview = fresh.shutdownReview(false)
+                notice = "Requesting shutdown…"
+                Station.send(config.getValue(host.role), host, "shutdown", "")
+                shutdownReview = shutdownReview?.copy(accepted = true, requestedAt = java.time.Instant.now())
+                SessionReport.record(getApplication(), Milestone.SHUTDOWN)
+                notice = "Shutdown accepted. Outlet left on."
+                delay(2500)
+                publish(read())
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (_: Exception) {
+                SessionReport.record(getApplication(), Milestone.UNKNOWN)
                 notice = "Shutdown unconfirmed. Outlet left on."
             } finally {
                 busy = false
@@ -287,7 +324,12 @@ internal class Panel(application: Application) : AndroidViewModel(application), 
                         delay(6000)
                     }
                 }
-                if (reached == null) notice = "Still unreachable. Check Wi-Fi or Tailscale."
+                if (reached == null) notice = when {
+                    offerVpn -> "Connect Tailscale and try again."
+                    playRequested && state.pc?.role == Role.WINDOWS -> "Windows is online. Check Rubylight."
+                    playRequested -> "Windows is unavailable. Check startup and sign-in."
+                    else -> "Still unreachable. Check Wi-Fi or Tailscale."
+                }
             } finally {
                 pendingGoal = null
                 waiting = false

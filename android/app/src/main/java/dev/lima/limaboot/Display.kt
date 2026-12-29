@@ -1,6 +1,6 @@
 package dev.lima.limaboot
 
-import androidx.compose.animation.core.*
+import kotlin.math.roundToInt
 import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.*
 import androidx.compose.foundation.layout.*
@@ -85,12 +85,18 @@ internal fun DisplayMenu(width: Int, height: Int, pads: Int, windowed: Boolean,
                          close: () -> Unit, fit: () -> Unit, fullscreen: () -> Unit) {
     androidx.activity.compose.BackHandler(onBack = close)
     val focus = remember { FocusRequester() }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val view = androidx.compose.ui.platform.LocalView.current
+    var events by remember { mutableStateOf(SessionReport.lines(context)) }
     Box(Modifier.fillMaxSize().background(Color.Black).padBack(close), contentAlignment = Alignment.Center) {
         Column(Modifier.widthIn(max = 480.dp).fillMaxWidth().verticalScroll(rememberScrollState())
             .enterPanel().padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 RoundControl(Symbol.Back, "Back", click = close)
                 Text("Display and controls", fontSize = 22.sp, fontWeight = FontWeight.Medium)
+            }
+            view.display?.mode?.let {
+                Section("OUTPUT", "${it.physicalWidth} × ${it.physicalHeight} · ${it.refreshRate.roundToInt()} Hz")
             }
             Section("SAFE AREA", "$width × $height px")
             val check = Modifier.fillMaxWidth().heightIn(min = 52.dp)
@@ -103,6 +109,12 @@ internal fun DisplayMenu(width: Int, height: Int, pads: Int, windowed: Boolean,
             Section("CONTROLLERS", "$pads connected")
             Text("Use the D-pad to move, A to select and B to go back.", color = ash)
             Text("To leave a stream, press Start + Back + LB + RB, then choose Leave.", color = ash)
+            if (events.isNotEmpty()) {
+                Section("LAST SESSION")
+                events.forEach { Text(it, color = ash) }
+                val clear = { SessionReport.clear(context); events = emptyList<String>() }
+                androidx.compose.material3.TextButton(clear, Modifier.padSelect(clear)) { Text("Clear report") }
+            }
         }
     }
     InitialFocus(focus, true)

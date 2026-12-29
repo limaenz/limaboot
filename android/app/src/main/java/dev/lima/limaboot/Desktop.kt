@@ -15,3 +15,10 @@ internal fun desktopIntent(host: String): Intent {
         putExtra("AppName", "Desktop")
     }
 }
+
+@Suppress("DEPRECATION")
+internal fun android.content.Context.desktopAvailable(host: String): Boolean = runCatching {
+    if (installedClient()?.trusted() != true) return false
+    val activity = packageManager.getActivityInfo(requireNotNull(desktopIntent(host).component), 0)
+    activity.enabled && activity.applicationInfo.enabled && activity.exported && activity.permission == null
+}.getOrDefault(false)

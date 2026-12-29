@@ -29,14 +29,14 @@ class DashboardTest {
         override val busy = false
         override val waiting = false
         override val pendingGoal: Role? = null
-        override val shutdownReview: ShutdownReview? = null
+        override var shutdownReview by mutableStateOf<ShutdownReview?>(null)
         override var confirmation by mutableStateOf<Confirmation?>(null)
         override var notice = ""
         override fun connectIntent(): android.content.Intent = error("No VPN in QA")
         override fun refresh() {}
         override fun waitForPc() {}
         override fun stopWatching() {}
-        override fun dismissReview() {}
+        override fun dismissReview() { shutdownReview = null }
         override fun confirm(item: Confirmation) = error("Never send commands from QA")
     }
     private var starts = 0
@@ -82,6 +82,47 @@ class DashboardTest {
             ui.onNodeWithText("Shut down").performScrollTo().assertIsDisplayed()
             ui.runOnIdle { assertNull(panel.confirmation); assertEquals(0, starts) }
         }
+    }
+
+    @Test fun reviewRequiresSeparateConsentAndCancelNeverDisconnects() {
+        val time = java.time.Instant.now()
+        panel.shutdownReview = ShutdownReview(Role.WINDOWS, "Office", true, time.minusSeconds(50), true)
+        val hub = Host(Role.PLUGS, "direct", emptySet(), false, mapOf(
+            "office" to Plug("on", 1.0, "", cloud = true),
+            "living_room" to Plug("off", 0.0, "", cloud = true)), direct = true)
+        panel.state = Snapshot(listOf(hub), checkedAt = time)
+        external = true
+        render()
+        ui.onNodeWithText("Start gaming").assertDoesNotExist()
+        ui.onNodeWithText("Disconnect outlet").performScrollTo().performClick()
+        ui.onNodeWithText("Cancel").assertIsFocused().performKeyInput { pressKey(Key.ButtonB) }
+        ui.runOnIdle { assertNull(panel.confirmation); assertEquals(0, starts) }
+        ui.onNodeWithText("Done").performScrollTo().performClick()
+        ui.onNodeWithText("Disconnect outlet").assertDoesNotExist()
+        ui.onNodeWithText("Power on").assertDoesNotExist()
+    }
+
+    @Test fun sessionReportIsLocalBoundedAndClearable() {
+        val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+        assertTrue(context.packageName.endsWith(".qa"))
+        SessionReport.record(context, Milestone.START)
+        repeat(8) {
+            SessionReport.record(context, Milestone.REQUESTED)
+            SessionReport.record(context, Milestone.RETURNED)
+        }
+        assertEquals(12, SessionReport.lines(context).size)
+        SessionReport.clear(context)
+        assertTrue(SessionReport.lines(context).isEmpty())
+    }
+
+    @Test fun checkClientWithoutLaunchingIt() {
+        val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+        assertFalse(context.desktopAvailable(""))
+        val installed = context.installedClient()
+        if (installed != null) {
+            assertTrue(installed.trusted())
+            assertTrue(context.desktopAvailable("test"))
+        } else assertFalse(context.desktopAvailable("test"))
     }
 
     @Test fun phoneRotationKeepsPowerActionsWithoutGaming() {

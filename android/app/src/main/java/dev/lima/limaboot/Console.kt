@@ -130,7 +130,7 @@ private fun ConsoleFrame(pads: Int, title: String, host: String,
         val inset = maxWidth * .06f
         val vertical = maxHeight * .05f
         val gap = if (maxHeight < 520.dp) 8.dp else maxHeight * .10f
-        Contours(wide)
+        if (wide) VantaBackdrop() else Contours()
         Column(Modifier.fillMaxSize().enterPanel().verticalScroll(rememberScrollState()).padding(inset, vertical)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Glyph(Symbol.Logo)
@@ -160,6 +160,7 @@ internal fun Preparing(pads: Int, host: String, stage: String, cancel: () -> Uni
     BackHandler(onBack = cancel)
     val focus = remember { FocusRequester() }
     ConsoleFrame(pads, "Desktop", host) {
+        LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 6.dp))
         AnimatedContent(stage, label = "Startup") { Text(it, color = ash) }
         DependencyStatus()
         OutlinedButton(cancel, Modifier.focusRequester(focus).padSelect(cancel).heightIn(min = 52.dp)) { Text("Cancel") }
@@ -168,10 +169,10 @@ internal fun Preparing(pads: Int, host: String, stage: String, cancel: () -> Uni
 }
 
 @Composable
-internal fun Contours(wide: Boolean) {
+private fun Contours() {
     Canvas(Modifier.fillMaxSize().clipToBounds()) {
-        val radius = if (wide) size.width * .43f else size.width * .56f
-        val pivot = Offset(size.width * .98f, size.height * if (wide) .45f else .14f)
+        val radius = size.width * .56f
+        val pivot = Offset(size.width * .98f, size.height * .14f)
         val stroke = Stroke((radius / 440f).coerceAtLeast(.8f))
         repeat(74) {
             val t = it / 74f
@@ -187,7 +188,7 @@ internal fun Contours(wide: Boolean) {
         drawRect(Brush.horizontalGradient(0f to Color.Black, .46f to Color.Black,
             1f to Color.Transparent))
         drawRect(Brush.verticalGradient(0f to Color.Black,
-            .24f to Color.Transparent, (if (wide) 1f else .44f) to Color.Black))
+            .24f to Color.Transparent, .44f to Color.Black))
     }
 }
 

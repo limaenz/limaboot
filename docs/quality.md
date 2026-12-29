@@ -7,15 +7,16 @@ Run from the repository root with JDK 17, Python 3.10+, Android SDK 36, platform
 | Gate | Command or evidence | Pass criteria |
 | --- | --- | --- |
 | Source | `./tools/check` | No whitespace errors. Local Markdown destinations exist and retired controls are absent. |
+| Windows | PowerShell 7 on PATH during the host gate | Simulate both streaming ports, missing tools, conflicting services, malformed output and boot task mismatches. A skip is not a Windows pass. |
 | Service | Python unittest suite in agent | Identity, challenge lifetime, replay, command failures, readings and energy tests pass using fakes. |
 | Display | Python unittest suite in android/tools | Reject inactive, ambiguous, mismatched, zero-size and internal tasks. Accept exact portrait and landscape bounds. A caption or nonzero inset fails the borderless check. |
-| Decision tables | PolicyTest and DockTest | All display, focus, rotation, room, action and boot combinations pass. |
+| Decision tables | ConsoleSessionTest, PolicyTest and DockTest | All display, focus, rotation, room, action and boot combinations pass. |
 | Integration | StationTest, OutletsTest, update and session tests | Malformed responses fail closed. Storage, expiry, versions, update cancellation and reading windows are checked. |
 | Protocol E2E | SessionE2ETest | The JVM launches loopback Python fixtures, parses real HTTP responses, issues commands, checks replay rejection and confirms the selected outlet stays on. Real subprocess effects, sockets to Rubylight and outlet operations are mocked. Deployed TLS, Samsung services and live streaming are outside this gate. |
 | Packaging | Release R8, Android lint and tools/verify.py | Release APK under 2 MiB, valid archive, no private key files, no new permission names, no errors, no unreviewed lint categories, all required JVM suites present with no skipped cases. Review dependency and target SDK advisories separately. |
 | Android UI | `./tools/check-device SERIAL` | Supply one unlocked device. The runner installs only QA packages, refuses an existing QA install and removes its own packages on exit. Require an explicit passing instrumentation result. |
 
-The Android suite uses the real composables with an isolated port. It injects logical window sizes, display changes, A presses and D-pad input. Cancel must receive confirmation focus. Down from Resume Desktop must reach the keep-on action. Actual HDMI, device rotation, controller mapping and task placement still require observation. Run the host gate before the device gate. Avoid running both builds concurrently.
+The Android suite checks the official Nightjar signature and shortcut when installed. It does not launch a stream. The Android suite uses the real composables with an isolated port. It injects logical window sizes, display changes, A presses and D-pad input. Cancel must receive confirmation focus. Down from Resume Desktop must reach the keep-on action. Actual HDMI, device rotation, controller mapping and task placement still require observation. Run the host gate before the device gate. Avoid running both builds concurrently.
 
 ## Manual regression matrix
 
@@ -43,3 +44,11 @@ The Philips HDMI 2 profile was verified at 1080p60 with Original selected. The o
 The host gate passed 14 Python agent tests, four placement tests and 43 JVM tests. Lint emitted 15 advisories and zero errors. All 14 Android instrumentation tests passed on the Galaxy S25 FE. Both isolated QA packages were removed. Simulated window sizes and controller events cover layout and input logic. The shortcut test checks the outgoing intent without launching the real player.
 
 The installed release (code 22) moved from the phone to the Philips display. Its 1920 × 1080 window retained a 40 px caption until the one-shot helper moved that task into fullscreen. A separate inspection confirmed the caption was gone. Android reported zero janky frames and a 6 ms 95th percentile over the first 100 app frames. This short sample excludes game video, network and input latency. Physical portrait output and return after a live Nightjar stream still need verification.
+
+### 0.19.0 candidate
+
+The host gate passed 47 JVM tests, 14 Python agent tests, four display tests and five PowerShell fixture checks on Fedora. The latter covered four diagnostic scenarios and the scheduled task matcher. The Windows batch wrapper and real boot task were not executed. Android lint reported 15 advisories and zero errors. The unsigned optimized APK measured 1,408,791 bytes.
+
+The Galaxy S25 FE passed all 17 instrumented tests with the official Nightjar 8.1.7 client installed. The QA packages were removed. The release build was installed over 0.17.0 with the existing local development key. Public distribution signing remains separate. Starting on the phone moved the dashboard to the 1920 × 1080, 60 Hz external display. The first 99 app frames had zero reported janky frames and a 5 ms 95th percentile. The window initially retained a 40 px caption. The one-shot placement tool moved the same task into fullscreen and a separate check confirmed borderless geometry.
+
+No live power command or Windows game was run. A real player return, HDMI reconnect, controller combinations and sustained network, decoder, battery and thermal measurements remain open. Keep legacy controls available until repeatable physical sessions have passed.

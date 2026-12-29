@@ -25,18 +25,18 @@ class MainActivity : ComponentActivity() {
     private var settings by mutableStateOf(false)
 
     private val gaming by lazy { Gaming(this) }
-    private var inGame by mutableStateOf(false)
-    private var needsCleanup by mutableStateOf(false)
+    private val flow = ConsoleSession()
+    private val inGame get() = flow.active
+    private val needsCleanup get() = flow.cleanup
     private val console get() = inGame || needsCleanup
-
-    private var reconnect by mutableStateOf<Int?>(null)
+    private val reconnect get() = flow.attempt?.takeIf { it.resume }
+    private val stopping get() = flow.phase == Phase.STOPPING
+    private val dockRequested get() = flow.phase == Phase.PREPARING
+    private val pendingPlay get() = flow.phase == Phase.UPDATING
+    private val launchDisplay get() = flow.attempt?.display
     private var sessionMessage by mutableStateOf("")
-    private var stopping by mutableStateOf(false)
+    private var promptDisplay: Int? = null
     private var lastTarget: Int? = null
-    private var launchDisplay: Int? = null
-    private var dockRequested by mutableStateOf(false)
-
-    private var pendingPlay by mutableStateOf(false)
     private var requestingAccess = false
 
     private fun enableUpdates() {
@@ -103,6 +103,7 @@ class MainActivity : ComponentActivity() {
         if (isFinishing) return
         foreground = true
         syncGaming()
+        if (inGame) SessionReport.record(this, Milestone.RETURNED)
         if (!settings && !console && !gaming.pending && !pendingPlay) panel.refresh()
         if (!gaming.pending && !Installer.running) {
             if (requestingAccess && packageManager.canRequestPackageInstalls()) enableUpdates()
@@ -112,22 +113,17 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onPause() {
-        reconnect = null
-        stopping = false
-        dockRequested = false
+        flow.pause()
         Installer.pause()
-        if (!Installer.committed) pendingPlay = false
         foreground = false
         panel.leaveDashboard()
         super.onPause()
     }
 
     private fun syncGaming() {
-        inGame = gaming.reconcile()
-        needsCleanup = !inGame && gaming.pending
-        if (gaming.pending) {
-            if (needsCleanup) panel.notice = "Restore Do Not Disturb access to finish cleanup."
-        }
+        val live = gaming.reconcile()
+        flow.sync(live, gaming.pending)
+        if (needsCleanup) panel.notice = "Restore Do Not Disturb access to finish cleanup."
     }
 
     private fun validDock() = canHandoff(launchDisplay, window.decorView.dockDisplay(),
@@ -141,7 +137,10 @@ class MainActivity : ComponentActivity() {
         }
         gaming.stop()
         syncGaming()
-        if (!gaming.pending) panel.refresh()
+        if (!gaming.pending) {
+            SessionReport.record(this, Milestone.END)
+            panel.refresh()
+        }
     }
 
     private fun requestSilenceAccess() {
@@ -151,20 +150,31 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun startDesktop() {
-        if (!validDock() || gaming.pending || !panel.desktopStillReady()) return
+        val ticket = flow.attempt ?: return
+        if (!validDock() || gaming.pending || !panel.desktopStillReady()) {
+            flow.pause()
+            return
+        }
         if (Installer.running) {
-            pendingPlay = true
+            flow.updating()
+            return
+        }
+        if (!desktopAvailable(panel.hostName)) {
+            flow.pause()
+            panel.notice = "Check the official Nightjar installation."
             return
         }
         panel.leaveDashboard()
-        if (!gaming.allowed) return requestSilenceAccess()
+        if (!gaming.allowed) {
+            flow.pause()
+            return requestSilenceAccess()
+        }
         if (!gaming.start(panel.state.pc?.instance)) {
             syncGaming()
             panel.notice = "Check Do Not Disturb access."
             return
         }
-        inGame = true
-        launchClient(false)
+        launchClient(ticket)
     }
 
     private fun displayOptions(screen: Display): ActivityOptions {
@@ -201,18 +211,20 @@ class MainActivity : ComponentActivity() {
             finishAndRemoveTask()
         }.isSuccess
 
-    private fun launchClient(resume: Boolean) {
+    private fun launchClient(ticket: Attempt) {
         val screen = window.decorView.display
-        val launched = validDock() && screen != null && runCatching {
-            sessionMessage = ""
-            startActivity(desktopIntent(panel.hostName), displayOptions(screen).toBundle())
-        }.isSuccess
-        if (!launched) {
-            if (!resume) {
-                gaming.stop()
-                syncGaming()
-            }
-            if (resume) sessionMessage = "Check the connected display and Nightjar."
+        val launched = validDock() && screen != null && desktopAvailable(panel.hostName) &&
+            flow.consume(ticket, screen.displayId) && runCatching {
+                sessionMessage = ""
+                startActivity(desktopIntent(panel.hostName), displayOptions(screen).toBundle())
+            }.isSuccess
+        if (launched) {
+            flow.sync(true, true)
+            SessionReport.record(this, Milestone.REQUESTED)
+        } else {
+            if (!ticket.resume) gaming.stop()
+            syncGaming()
+            if (ticket.resume) sessionMessage = "Check the connected display and Nightjar."
             else panel.notice = "Check the connected display and Nightjar."
         }
     }
@@ -278,14 +290,14 @@ class MainActivity : ComponentActivity() {
                     LaunchedEffect(eligible, displayId, dockRequested, panel.busy, panel.waiting, panel.confirmation) {
                         // A modal can own focus, but it may never migrate to another display.
                         if (dockRequested && (!tv || launchDisplay != displayId)) {
-                            dockRequested = false
+                            flow.pause()
                             panel.leaveDashboard()
                             panel.notice = "Display disconnected. Check the PC before retrying."
                             return@LaunchedEffect
                         }
                         if (dockRequested && panel.confirmation == null && !panel.busy &&
                             (!sameDock() || (!panel.launchDesktop && !panel.waiting))) {
-                            dockRequested = false
+                            flow.pause()
                             if (panel.waiting || panel.launchDesktop) panel.leaveDashboard()
                         }
                     }
@@ -299,18 +311,16 @@ class MainActivity : ComponentActivity() {
                     LaunchedEffect(foreground, panel.launchDesktop, eligible, displayId,
                         pendingPlay, Installer.running, Installer.committed) {
                         if (panel.launchDesktop) {
-                            val authorized = dockRequested && sameDock()
-                            dockRequested = false
-                            if (panel.consumeDesktop() && authorized) startDesktop()
+                            if (panel.consumeDesktop() && dockRequested && sameDock()) {
+                                SessionReport.record(this@MainActivity, Milestone.READY)
+                                startDesktop()
+                            } else flow.pause()
                         } else if (pendingPlay && !Installer.committed) {
-                            if (!sameDock()) pendingPlay = false
+                            if (!sameDock()) flow.pause()
                             else if (!Installer.running) {
-                                pendingPlay = false
+                                flow.retry()
                                 if (panel.desktopStillReady()) startDesktop()
-                                else {
-                                    dockRequested = true
-                                    panel.watch(Role.WINDOWS, play = true)
-                                }
+                                else panel.watch(Role.WINDOWS, play = true)
                             }
                         }
                     }
@@ -323,8 +333,8 @@ class MainActivity : ComponentActivity() {
                     LaunchedEffect(reconnect, displayId, focused, foreground, inGame) {
                         val target = reconnect ?: return@LaunchedEffect
                         val instance = gaming.instance
-                        if (target != displayId || !foreground || !focused || !inGame || !validDock()) {
-                            reconnect = null
+                        if (target.display != displayId || !foreground || !focused || !inGame || !validDock()) {
+                            flow.pause()
                             return@LaunchedEffect
                         }
                         val ready = kotlinx.coroutines.withTimeoutOrNull(15_000) {
@@ -332,9 +342,8 @@ class MainActivity : ComponentActivity() {
                         } == true
                         kotlinx.coroutines.currentCoroutineContext().ensureActive()
                         if (reconnect != target) return@LaunchedEffect
-                        reconnect = null
                         if (ready && validDock() && gaming.instance == instance && gaming.reconcile()) {
-                            launchClient(true)
+                            launchClient(target)
                         } else {
                             syncGaming()
                             sessionMessage = "Could not verify this Windows session. Check the PC and connection."
@@ -355,20 +364,26 @@ class MainActivity : ComponentActivity() {
                             panel.state.pc?.role == Role.WINDOWS -> "Checking Rubylight…"
                             else -> "Waiting for Windows…"
                         }) {
-                            dockRequested = false
-                            pendingPlay = false
+                            flow.pause()
                             panel.leaveDashboard()
                         }
                     } else if (reconnect != null) {
-                        Preparing(pads, panel.hostName, "Checking Desktop…") { reconnect = null }
+                        Preparing(pads, panel.hostName, "Checking Desktop…") { flow.pause() }
                     } else if (console) {
                         BackHandler { moveTaskToBack(true) }
                         SessionControls(pads, tv && gaming.instance != null, gaming.instance != null, needsCleanup,
-                            { if (inGame && gaming.instance != null) stopping = true else restorePhone() },
+                            {
+                                if (inGame && gaming.instance != null) {
+                                    promptDisplay = displayId
+                                    flow.stopPrompt(true)
+                                } else restorePhone()
+                            },
                             ::restorePhone, message = sessionMessage) {
                             if (reconnect == null && focused && tv) {
-                                launchDisplay = displayId
-                                reconnect = displayId
+                                if (desktopAvailable(panel.hostName)) {
+                                    flow.begin(displayId, resume = true)
+                                    SessionReport.record(this@MainActivity, Milestone.RESUME)
+                                } else sessionMessage = "Check the official Nightjar installation."
                             }
                         }
                     } else Dashboard(panel, tv, pads, windowed, fullscreenHint, { enterFullscreen(true) }, {
@@ -376,24 +391,34 @@ class MainActivity : ComponentActivity() {
                         settings = true
                     }) { request ->
                         if (eligible && window.decorView.dockDisplay() == displayId && hasWindowFocus()) {
-                            if (panel.busy || panel.waiting || dockRequested || panel.confirmation != null) return@Dashboard
+                            if (panel.busy || panel.waiting || flow.phase != Phase.IDLE || panel.confirmation != null) return@Dashboard
                             if (!gaming.allowed) requestSilenceAccess()
-                            else {
-                                launchDisplay = displayId
-                                dockRequested = true
+                            else if (Installer.committed) panel.notice = "Finish the Nightjar update first."
+                            else if (!desktopAvailable(panel.hostName)) panel.notice = "Check the official Nightjar installation."
+                            else if (flow.begin(displayId) != null) {
+                                if (Installer.running) Installer.pause()
+                                SessionReport.record(this@MainActivity, Milestone.START)
                                 if (request != null) panel.confirmation = request
                                 else panel.watch(Role.WINDOWS, play = true)
                             }
                         }
                     }
                     ConfirmAction(panel)
+                    LaunchedEffect(stopping, displayId) {
+                        if (stopping) {
+                            if (promptDisplay == displayId) delay(30_000)
+                            flow.stopPrompt(false)
+                        }
+                    }
                     if (stopping && inGame) ConfirmDialog(
                         "Stop gaming and shut down Windows?",
-                        "Save your game first. The outlet will stay on.", "Shut down", { stopping = false }) {
-                        stopping = false
+                        "Save your game first. The outlet will stay on.", "Shut down", { flow.stopPrompt(false) }) {
+                        if (!stopping || promptDisplay != window.decorView.dockDisplay()) return@ConfirmDialog
+                        flow.stopPrompt(false)
                         val instance = gaming.instance
                         if (gaming.stop()) {
                             syncGaming()
+                            SessionReport.record(this@MainActivity, Milestone.END)
                             panel.stopSession(instance)
                         } else syncGaming()
                     }

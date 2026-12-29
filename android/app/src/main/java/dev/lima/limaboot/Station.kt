@@ -68,12 +68,25 @@ data class Host(
 )
 data class ShutdownReview(val system: Role, val lastRoom: String?, val accepted: Boolean,
     val requestedAt: Instant = Instant.now(), val loaded: Boolean = false) {
+    fun retain(status: Snapshot, previouslyOffline: Boolean): Boolean {
+        if (expired(status.checkedAt) || status.conflict) return false
+        if (status.pc != null && (previouslyOffline || status.pc.role != system)) return false
+        if (!loaded) return true
+        val hub = status.hub ?: return false
+        return hub.direct && hub.plugs.keys == rooms.toSet() && rooms.all {
+            hub.plugs[it]?.relay == if (roomTitle(it) == lastRoom) "on" else "off"
+        }
+    }
+
+    fun expired(now: Instant) = now.isBefore(requestedAt) || now.isAfter(requestedAt.plusSeconds(300))
+
     fun eligible(status: Snapshot, room: String): Boolean {
         val elapsed = java.time.Duration.between(requestedAt, status.checkedAt).seconds
-        if (!loaded || elapsed !in 30L..300L) return false
+        if (!loaded || expired(status.checkedAt) || elapsed !in 30L..300L) return false
         if (!accepted || status.pc != null || status.conflict || status.errors.isNotEmpty()) return false
         if (room !in rooms || lastRoom != roomTitle(room)) return false
         val hub = status.hub?.takeIf { it.direct } ?: return false
+        if (hub.plugs.keys != rooms.toSet()) return false
         val plug = hub.plugs[room] ?: return false
         return plug.relay == "on" && plug.watts?.let { it in 0.0..5.0 } == true &&
             hub.plugs[rooms.single { it != room }]?.relay == "off"
@@ -82,6 +95,7 @@ data class ShutdownReview(val system: Role, val lastRoom: String?, val accepted:
     fun guidance(status: Snapshot): String = when {
         status.pc != null || status.conflict -> "A computer is still responding. Leave the plug on."
         !accepted -> "The request was not confirmed. Leave the plug on and check the computer."
+        !loaded -> "Offline does not mean off. Leave power connected. No verified outlet baseline."
         else -> "Offline does not mean off. Verify a full shutdown before disconnecting power."
     }
 }
@@ -239,8 +253,8 @@ object Station {
     }
 }
 
-internal fun Snapshot.sessionShutdown(instance: String?) = pc?.takeIf {
-    it.role == Role.WINDOWS && !instance.isNullOrBlank() && it.instance == instance &&
+internal fun Snapshot.sessionShutdown(instance: String?, role: Role = Role.WINDOWS) = pc?.takeIf {
+    role != Role.PLUGS && it.role == role && !instance.isNullOrBlank() && it.instance == instance &&
         errors.isEmpty() && !it.direct && it.challenge != null && "shutdown" in it.actions
 }
 

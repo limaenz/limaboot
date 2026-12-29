@@ -17,7 +17,7 @@ for an existing setup folder. Only a timestamp and summary fields are saved.
 Nothing is installed, paired, uploaded, rebooted or switched. The report
 does not include hostnames, account names, IP addresses, keys or device IDs.
 
-An unknown value means the check could not decide. A listener on port 47989
+An unknown value means the check could not decide. A listener on port 47989 or 48989
 does not prove streaming works. An existing folder or port conflict needs
 review before installation. Leave existing services and firewall rules alone.
 

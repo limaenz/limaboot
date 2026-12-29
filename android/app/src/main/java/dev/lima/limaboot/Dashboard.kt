@@ -82,9 +82,9 @@ internal fun Dashboard(panel: DashboardPort, dex: Boolean, pads: Int, windowed: 
         return
     }
     BoxWithConstraints(Modifier.fillMaxSize().enterPanel().safeDrawingPadding()) {
-        val wide = useColumns(maxWidth.value, maxHeight.value)
+        val wide = useColumns(maxWidth.value, maxHeight.value) && panel.state.telemetry != null
         val spacious = dex && wide && maxWidth >= 960.dp && maxHeight >= 600.dp
-        if (spacious) VantaBackdrop()
+        if (dex && maxWidth > maxHeight) VantaBackdrop()
         if (displayMenu) {
             val done = { displayMenu = false }
             val size = constraints
@@ -180,6 +180,8 @@ private fun Status(panel: DashboardPort, dex: Boolean, spacious: Boolean, settin
     var room by selection
     val title = when {
         state.conflict -> "Two systems detected"
+        review != null && review.accepted -> "Shutdown requested"
+        review != null -> "Check the PC"
         panel.waiting -> panel.pendingGoal?.let { "Starting " + it.title } ?: "Connecting…"
         pc != null -> pc.role.title
         noPC && !state.canStart -> "Connect a PC"
@@ -195,7 +197,7 @@ private fun Status(panel: DashboardPort, dex: Boolean, spacious: Boolean, settin
         when {
             state.conflict -> Text("Check the addresses in Connections.", color = ash)
             noPC && !state.canStart -> Button(settings, enabled = enabled) { Text("Set up connections") }
-            state.canStart && !panel.waiting -> {
+            state.canStart && !panel.waiting && review == null -> {
                 Text("Where is the PC plugged in?", color = ash)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     rooms.forEach { id ->
@@ -214,7 +216,8 @@ private fun Status(panel: DashboardPort, dex: Boolean, spacious: Boolean, settin
         }
         if (review != null) {
             Text(review.guidance(state))
-            TextButton(panel::dismissReview, enabled = enabled) { Text("Dismiss") }
+            TextButton(panel::dismissReview, enabled = enabled,
+                modifier = Modifier.padSelect { if (enabled) panel.dismissReview() }) { Text("Done") }
             return@Column
         }
         val selected = room
@@ -224,7 +227,10 @@ private fun Status(panel: DashboardPort, dex: Boolean, spacious: Boolean, settin
             if (ready && panel.hostName.isNotBlank()) InitialFocus(focus, true)
             if (panel.hostName.isBlank()) OutlinedButton(settings, enabled = enabled) { Text("Set up Nightjar") }
             else {
-                if (route == StartRoute.WAIT) Text("Gaming will wait for Windows. Power stays unchanged.", color = ash)
+                if (route == StartRoute.WAIT) Text(
+                    if (state.hub?.plugs?.values?.any { it.relay == "on" } == true)
+                        "Outlet on. If the PC is off, start it manually. Gaming will wait for Windows."
+                    else "Gaming will wait for Windows. Power stays unchanged.", color = ash)
                 GamingButton("Start gaming", false, Modifier.focusRequester(focus), ready) {
                     play(when (route) {
                         StartRoute.OUTLET -> powerRequest(requireNotNull(state.hub), requireNotNull(selected), true)

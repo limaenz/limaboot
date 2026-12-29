@@ -30,6 +30,12 @@ Open the [Nightjar Control Center](https://github.com/RamazanKara/nightjar/blob/
 
 If the launcher fails, limaboot attempts to remove its rule immediately. Reopening the app checks for an existing session. A six-hour inexact alarm is a fallback for forgotten sessions. Android can delay it, and force-stop can cancel it. After reboot the app requests cleanup. If you revoke access mid-session, turn off **limaboot gaming** in Android's Modes or Do Not Disturb settings, or restore access and reopen limaboot.
 
+## Local session report
+
+Open **Display and controls** on the external dashboard after a session. The report contains up to 12 elapsed-time entries, starting over on a new start request. It retains fixed event labels only. **Clear report** removes the entries. No background sampler runs during gameplay. Returning to limaboot records the activity lifecycle, even if the user only switched apps. Player requested means Android accepted the launch. Neither event proves frame delivery.
+
+After **Stop gaming**, review the dashboard. Leave the outlet on unless you independently verify full shutdown and the control becomes available. A powered outlet does not start an already shut-down PC. Use the physical power button if the review is unavailable.
+
 ## Nightjar starting profile
 
 Configure these in Nightjar once. The launch shortcut does not write client preferences.
@@ -47,7 +53,7 @@ Android grants installation-source access to the entire limaboot app. Only enabl
 
 - **Checking dependencies…** checks the official GitHub release on an unmetered network. A successful check is cached for 24 hours. GitHub sees the connection IP. No pairing information is sent.
 - **Updating dependencies…** prepares the stable APK and verifies its published size, SHA-256 digest, package, signing certificate, version name and increasing version code. Android performs the final installation. **Skip** cancels the pending request before submission and defers preparation for 24 hours.
-- A daily Android job can prefetch while charging, idle and on an unmetered network. Android can delay this job. Opening the dashboard also checks for a due update. Installation runs during the app launch flow, outside a limaboot gaming session. A queued DeX launch reuses a successful Rubylight check for up to 15 seconds, then checks again if needed.
+- A daily Android job can prefetch while charging, idle and on an unmetered network. Android can delay this job. Opening the dashboard also checks for a due update. Installation runs during the app launch flow, outside a limaboot gaming session. Start gaming cancels uncommitted update preparation when a trusted client is available. Finish an already submitted installation before starting. A queued DeX launch reuses a successful Rubylight check for up to 15 seconds, then checks again if needed.
 - Android 12 and later can accept a [request to update without interaction](https://developer.android.com/reference/android/content/pm/PackageInstaller.SessionParams#setRequireUserAction(int)). Android retains the final decision. When approval is required, limaboot presents the system installer. Failure or cancellation leaves the existing client available.
 
 The updater keeps at most one staged APK for reuse. The next check removes abandoned partial files and mismatched or obsolete packages. Installation success or failure clears the staged APK. No backup copies are created.

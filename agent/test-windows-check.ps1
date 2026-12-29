@@ -5,7 +5,8 @@ $parts = foreach ($line in $lines) {
     if ($line -match '^  "([^"]*)"(?: \^)?$') { $Matches[1] }
 }
 if ($parts.Count -ne @($lines -match '^  "').Count) { throw 'Unexpected command quoting.' }
-$payload = [scriptblock]::Create($parts -join ' ')
+$source = ($parts -join ' ').Replace('[System.Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners()', '$mockListeners')
+$payload = [scriptblock]::Create($source)
 $previousOutput = $env:LIMABOOT_OUTPUT
 $previousLocal = $env:LOCALAPPDATA
 $tmp = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())
@@ -30,12 +31,22 @@ try {
         return '{"BackendState":"Running","Self":{"DNSName":"PRIVATE.example.ts.net.","UserID":7},"User":{"7":{"LoginName":"PRIVATE"}}}'
     }
     foreach ($case in 'ready','busy','invalid','missing') {
+        $mockListeners = [pscustomobject]@{Port = switch ($case) {
+            'ready' { 48989 }
+            'busy' { 47989 }
+            'invalid' { 48989; 47989 }
+            default { 18789 }
+        }}
         $messages = & $payload
         $files = @(Get-ChildItem -LiteralPath $tmp -Filter 'limaboot-check-*.json')
         if ($files.Count -ne 1) { throw 'Expected one report.' }
         $json = Get-Content -LiteralPath $files[0].FullName -Raw
         if ($json -match 'PRIVATE' -or $messages -match 'PRIVATE') { throw 'Private output leaked.' }
         $result = $json | ConvertFrom-Json
+        foreach ($port in 47989,48989) {
+            $expectedListener = if ($mockListeners.Port -contains $port) { 'listening' } else { 'no-listener' }
+            if ($result."stream$port" -ne $expectedListener) { throw "Wrong listener result for $port" }
+        }
         $expected = @{
             ready = '3.10+-listed running no-conflict-found'
             busy = 'check-version not-running review-existing'

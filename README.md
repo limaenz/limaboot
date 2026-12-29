@@ -14,7 +14,7 @@ The OLED dashboard stacks controls in portrait and separates system actions and 
 
 ## DeX and maintenance
 
-Open limaboot on the external display and choose **Start gaming**. Use either orientation. The monitor icon opens **Display and controls**. Controllers can connect later. With a paired PC name, an available Windows service and a verified Rubylight response, limaboot requests a full-screen Desktop session on that display. After leaving the stream, **Resume Desktop** checks the original Windows session again. Switching from Fedora and powering on still require confirmation. See [DeX field tests](docs/dex-platform.md), [Samsung DeX setup](docs/dex.md) and [gaming and updates](docs/gaming.md) for operating limits.
+Open limaboot on the external display and choose **Start gaming**. Use either orientation. The monitor icon opens **Display and controls**. Controllers can connect later. Check **Last session** in the display menu for a local timeline of the last attempt. With a paired PC name, an available Windows service and a verified Rubylight response, limaboot requests a full-screen Desktop session on that display. After leaving the stream, **Resume Desktop** checks the original Windows session again. Switching from Fedora and powering on still require confirmation. See [DeX field tests](docs/dex-platform.md), [Samsung DeX setup](docs/dex.md) and [gaming and updates](docs/gaming.md) for operating limits.
 
 For the standalone Android release of Nightjar, choose **Connections → Enable automatic Nightjar updates**. Android may ask you to approve limaboot as an installation source and confirm the first update. See [update behavior and permissions](docs/gaming.md#updates).
 
@@ -30,7 +30,7 @@ Routine operation needs internet access to Tuya and powered, connected plugs. No
 
 - **Power on** appears when both outlets report off, no PC responds and no blocking error is present. Confirm the room where the PC is plugged in. The app never cycles a live outlet. Windows 11 remains the GRUB default.
 - **Switch** and **Shut down** require confirmation and a fresh service challenge. Confirmations expire after 30 seconds or when leaving the app. On the DeX display, **Start gaming** checks Rubylight before opening Desktop. Keep the dashboard visible.
-- **Shut down** leaves power connected. After an accepted request, **Disconnect outlet** is available only for the same single powered room, originally above 10 W, then at most 5 W during the 30–300 second review window, with the other outlet off, no PC response and no blocking errors. It requires a new check and separate confirmation. **Independently verify full shutdown first.** Sleep, updates, a network failure or an old cloud reading can mislead you. If unsure, leave power connected.
+- **Shut down** and confirmed **Stop gaming** both leave power connected. After an accepted request, **Disconnect outlet** is available only for the same single powered room, originally above 10 W, then at most 5 W during the 30–300 second review window, with the other outlet off, no PC response and no blocking errors. It requires a new check and separate confirmation. **Independently verify full shutdown first.** Sleep, updates, a network failure or an old cloud reading can mislead you. If unsure, leave power connected.
 
 ## Energy
 
@@ -47,11 +47,11 @@ Use JDK 17, Android SDK 36, and Python 3.10 or later. Set `ANDROID_HOME` or crea
 ./tools/check-device ANDROID_SERIAL
 ```
 
-The first command uses simulated power operations. The second installs temporary QA packages on the chosen unlocked Android device. Read [the quality gates](docs/quality.md) and [architecture](docs/architecture.md) before a release.
+The first command uses simulated power operations. When PowerShell 7 is on PATH, it also runs the Windows diagnostic and scheduled task fixtures. The second installs temporary QA packages on the chosen unlocked Android device. Read [the quality gates](docs/quality.md) and [architecture](docs/architecture.md) before a release.
 
 ## Project status
 
-Experimental version 0.17.0. Automated tests cover simulated power transitions. Live Windows shutdown, cold start, HDMI reconnection and gameplay remain separate field checks.
+Experimental version 0.19.0. See the [console roadmap](docs/roadmap.md). Automated tests cover simulated power transitions. Live Windows shutdown, cold start, HDMI reconnection and gameplay remain separate field checks.
 
 ## Contributing
 

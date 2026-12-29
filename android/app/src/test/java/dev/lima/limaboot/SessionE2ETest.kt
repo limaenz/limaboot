@@ -65,8 +65,22 @@ class SessionE2ETest {
             Service(Role.WINDOWS).use { pc ->
                 val ready = Snapshot(listOf(pc.read()))
                 assertTrue(ready.readyForDesktop())
-                val verified = Snapshot(listOf(pc.read())).sessionShutdown(ready.pc!!.instance)
+                val coordinator = ConsoleSession()
+                val entry = requireNotNull(coordinator.begin(7))
+                assertTrue(coordinator.consume(entry, 7))
+                coordinator.sync(true, true)
+                coordinator.pause()
+                val resume = requireNotNull(coordinator.begin(7, resume = true))
+                assertTrue(Snapshot(listOf(pc.read())).canResumeDesktop(ready.pc!!.instance))
+                assertTrue(coordinator.consume(resume, 7))
+                coordinator.sync(true, true)
+                coordinator.stopPrompt(true)
+                val request = ShutdownRequest(Role.WINDOWS, ready.pc!!.instance, 0)
+                val verified = request.claim(Snapshot(listOf(pc.read())), 500)
                 pc.execute(requireNotNull(verified), "shutdown")
+                assertNull(request.claim(ready, 501))
+                coordinator.sync(false, false)
+                assertEquals(Phase.IDLE, coordinator.phase)
             }
             assertEquals("on", plugs.read().plugs.getValue(room).relay)
         }

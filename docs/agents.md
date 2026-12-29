@@ -61,7 +61,7 @@ To disable the service, run `systemctl --user disable --now limaboot.service` an
 
 On a dual-boot PC, a session hosted on Fedora stops during a Windows boot. Keep a copy of the [offline instructions](../agent/START-HERE.txt) and [Windows check](../agent/check-windows.cmd) on your phone or download the repository on Windows. Extract the files and run `check-windows.cmd` as your normal user. It only writes a timestamped JSON report next to the script. Transfer the report back by phone. Do not transfer pairing credentials.
 
-The check uses Windows PowerShell. It reports local prerequisites and possible conflicts without testing a stream or changing settings. The PowerShell payload can be tested with `pwsh -NoProfile -File agent/test-windows-check.ps1` using simulated Tailscale and Python output. A live Windows run is still required to verify the batch wrapper and the actual machine.
+Report format 2 checks local listeners on both 47989 and 48989. Match the result to the configured streaming port. Neither listener proves a remote connection. The check uses Windows PowerShell. It reports local prerequisites and possible conflicts without testing a stream or changing settings. The PowerShell payload can be tested with `pwsh -NoProfile -File agent/test-windows-check.ps1` using simulated Tailscale and Python output. A live Windows run is still required to verify the batch wrapper and the actual machine.
 
 ### Optional dual-boot installer for Windows x64
 

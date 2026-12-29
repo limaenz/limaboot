@@ -1,0 +1,83 @@
+package dev.lima.limaboot
+
+import org.junit.Assert.*
+import org.junit.Test
+import java.time.Instant
+
+class ConsoleSessionTest {
+    @Test fun cancelAndReplacementInvalidateOldResultsEvenOnSameScreen() {
+        val session = ConsoleSession()
+        assertNull(session.begin(0))
+        repeat(100) {
+            val old = requireNotNull(session.begin(42))
+            assertNull(session.begin(42))
+            session.pause()
+            val next = requireNotNull(session.begin(42))
+            assertFalse(session.consume(old, 42))
+            assertTrue(session.consume(next, 42))
+            assertFalse(session.consume(next, 42))
+            session.sync(false, false)
+        }
+    }
+
+    @Test fun resumeNeverMigratesOrSurvivesProcessLoss() {
+        val session = ConsoleSession()
+        session.sync(true, true)
+        val attempt = requireNotNull(session.begin(11, resume = true))
+        assertFalse(session.consume(attempt, 12))
+        assertFalse(ConsoleSession().consume(attempt, 11))
+        session.pause()
+        assertEquals(Phase.ACTIVE, session.phase)
+        session.sync(false, true)
+        assertNull(session.begin(11, resume = true))
+        assertNull(session.begin(11))
+        assertEquals(Phase.CLEANUP, session.phase)
+    }
+
+    @Test fun updateAndPromptTransitionsCannotAuthorizeASecondLaunch() {
+        val session = ConsoleSession()
+        val ticket = requireNotNull(session.begin(4))
+        session.updating()
+        assertEquals(Phase.UPDATING, session.phase)
+        assertNull(session.begin(4))
+        session.retry()
+        assertTrue(session.consume(ticket, 4))
+        session.sync(true, true)
+        session.stopPrompt(true)
+        assertNull(session.begin(4, resume = true))
+        session.pause()
+        assertEquals(Phase.ACTIVE, session.phase)
+        assertNotNull(session.begin(4, resume = true))
+    }
+
+    @Test fun twoCyclesRequireNewConsentAndNoAutomaticRelayWrites() {
+        val windows = Host(Role.WINDOWS, "w", setOf("shutdown"), true, emptyMap(), "a".repeat(32))
+        val now = Instant.EPOCH
+        var sends = 0
+        for (room in rooms) {
+            fun hub(watts: Double) = Host(Role.PLUGS, "direct", emptySet(), false, rooms.associateWith {
+                if (it == room) Plug("on", watts, "") else Plug("off", null, "")
+            }, direct = true)
+            val status = Snapshot(listOf(windows, hub(90.0)), checkedAt = now)
+            val command = ShutdownRequest(Role.WINDOWS, "w", 100)
+            assertNull(command.claim(status.copy(hosts = listOf(windows.copy(instance = "new"))), 200))
+            assertNull(command.claim(status, 201))
+            val accepted = ShutdownRequest(Role.WINDOWS, "w", 100)
+            if (accepted.claim(status, 400) != null) sends++
+            assertNull(accepted.claim(status, 401))
+            val low = Snapshot(listOf(hub(1.0)), checkedAt = now.plusSeconds(40))
+            val review = requireNotNull(status.shutdownReview(true))
+            assertTrue(review.eligible(low, room))
+            assertTrue(review.retain(low, false))
+            assertFalse(review.retain(status, true))
+            assertFalse(review.retain(Snapshot(checkedAt = now), false))
+            assertFalse(review.retain(low.copy(checkedAt = now.plusSeconds(301)), false))
+            assertTrue(review.expired(now.plusSeconds(301)))
+            assertFalse(review.copy(accepted = false).eligible(low, room))
+            assertFalse(review.eligible(low.copy(hosts = listOf(hub(1.0), windows)), room))
+            assertNull(ShutdownRequest(Role.WINDOWS, "w", 100).claim(status, 30100))
+            assertEquals(StartRoute.WAIT, low.startRoute())
+        }
+        assertEquals(2, sends)
+    }
+}
