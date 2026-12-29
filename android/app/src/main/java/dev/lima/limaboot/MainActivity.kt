@@ -4,6 +4,7 @@ import android.app.ActivityOptions
 import android.view.Display
 import androidx.compose.ui.platform.LocalWindowInfo
 import android.content.Intent
+import android.content.res.Configuration
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -64,7 +65,7 @@ class MainActivity : ComponentActivity() {
         foreground = true
         if (holdingBoot()) return
         syncGaming()
-        if (inGame) SessionReport.record(this, Milestone.RETURNED)
+        if (flow.returned) SessionReport.record(this, Milestone.RETURNED)
         if (!settings && !console && !gaming.pending && !pendingPlay) panel.refresh()
         if (!gaming.pending && !Installer.running) {
             if (requestingAccess && packageManager.canRequestPackageInstalls()) enableUpdates()
@@ -84,6 +85,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        flow.hide()
         // A visible but unfocused DeX window may keep checking. A hidden task cannot.
         if (flow.cancelOnStop) {
             flow.pause()
@@ -197,7 +199,17 @@ class MainActivity : ComponentActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (!hasFocus || filling?.isActive == true || window.decorView.dockDisplay() == null ||
+        if (hasFocus) leaveWindow()
+    }
+
+    // DeX can also change the window mode while limaboot keeps the focus.
+    override fun onMultiWindowModeChanged(isInMultiWindowMode: Boolean, newConfig: Configuration) {
+        super.onMultiWindowModeChanged(isInMultiWindowMode, newConfig)
+        if (isInMultiWindowMode) leaveWindow()
+    }
+
+    private fun leaveWindow() {
+        if (filling?.isActive == true || window.decorView.dockDisplay() == null ||
             !isInMultiWindowMode || !canFillDisplay()) return
         filling = lifecycleScope.launch(Dispatchers.IO) {
             runCatching {
