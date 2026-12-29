@@ -117,3 +117,24 @@ This is a one-shot developer tool. It checks shell support and task identity bef
 | [120 Hz report](https://www.reddit.com/r/SamsungDex/comments/1x6dqhj/dex_now_runs_at_120hz/) | Check actual output after firmware changes | A Fold report cannot establish 120 Hz support on this S25 FE and TV |
 
 Keep the physical path at 1080p60 SDR. Measure actual rendered frame pacing, decoding, network drops, controller latency and temperature during a Windows stream before increasing bitrate or changing codec. App startup frames alone cannot measure game performance.
+
+## What the DeX app list changes for streaming
+
+The [community app list and discussion](https://www.reddit.com/r/SamsungDex/comments/1xsdcid/master_list_of_must_have_apps_for_the_fullest/) covers desktop replacement, office work and gaming. For a dedicated Windows stream, prioritize getting the picture to the right surface, keeping controller mappings predictable and measuring the network path. None of these checks requires a new launcher.
+
+| Candidate | Decision for this setup |
+| --- | --- |
+| [Game Booster +](https://www.samsung.com/in/support/mobile-devices/explore-good-lock-and-how-its-applications-enhance-your-samsung-device/) | Consider only if Samsung fails to treat Nightjar as a game and a specific Game Booster feature is needed. Test category recognition first. Keep remapping in one place. A category change alone does not establish faster decoding or charging bypass. |
+| [Sound Assistant](https://galaxystore.samsung.com/detail/com.samsung.android.soundassistant) | Per-app volume is useful if another app competes with the stream. Keep HDMI as the media route. Simultaneous playback would conflict with the quiet session goal. |
+| [Popup Factory 2](https://play.google.com/store/apps/details?id=com.rhyshan.popupfactory2) | Its grouped pop-up launches target multi-window workflows. They provide no documented guarantee that a DeX task loses its caption. |
+| [MultiStar](https://www.samsung.com/in/support/mobile-devices/explore-good-lock-and-how-its-applications-enhance-your-samsung-device/) | Revisit only for a missing display mode. A resolution option is not proof of HDMI refresh rate. |
+| Moonlight and remote desktop alternatives | Keep the paired Nightjar client and Rubylight host. Before changing a codec or bitrate remotely, check whether [Tailscale is direct or relayed](https://tailscale.com/docs/reference/device-connectivity) during traffic. A direct route is generally preferable. |
+
+### Test two output paths with Nightjar 8.1.7
+
+1. **DeX window.** Launch limaboot on the monitor and start Desktop. Record whether the actual stream retains a caption. Fullscreen in the library does not prove the stream uses the same window.
+2. **Video-only output.** Start Nightjar on the phone with the monitor available as an Android presentation display. During a stream open **Control Center → More → Picture → Video output** and select the monitor if offered. The phone keeps the controls. Switching output reconnects to the same running game. Select **This device** to return. See [Nightjar controls](https://github.com/RamazanKara/nightjar/blob/v8.1.7/docs/controls.md#tablet-zoom-and-external-displays).
+
+The second path is a candidate for avoiding desktop chrome. [GameVideoOutput](https://github.com/RamazanKara/nightjar/blob/v8.1.7/app/src/main/java/com/limelight/GameVideoOutput.java#L186-L225) creates a [fullscreen presentation](https://github.com/RamazanKara/nightjar/blob/v8.1.7/app/src/main/java/com/limelight/ui/StreamPresentation.java#L49-L60) only for a different output display. The [shortcut entry point](https://github.com/RamazanKara/nightjar/blob/v8.1.7/app/src/main/java/com/limelight/ShortcutTrampoline.java#L251-L260) and [intent builder](https://github.com/RamazanKara/nightjar/blob/v8.1.7/app/src/main/java/com/limelight/utils/ServerHelper.java#L212) do not forward that internal selection. Do not persist Android display IDs or assume an undocumented launch extra will select the output. Verify this path on a live Windows stream before changing the default.
+
+Compare both paths with the same scene, 1080p60 SDR, codec, bitrate, network and controller. Check HDMI audio, return to the game after reconnect, player order and stream exit. Compare Low latency with Balanced independently only after selecting the output path. [Nightjar statistics](https://github.com/RamazanKara/nightjar/blob/v8.1.7/docs/faq.md#is-the-overlay-latency-the-delay-i-feel) distinguish network, host, decoding and display waits. End-to-end controller latency requires an external measurement.
