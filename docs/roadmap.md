@@ -68,7 +68,7 @@ Respect [Android desktop windowing](https://developer.android.com/develop/adapti
 
 ### 4. Measure the complete setup
 
-BootLifecycleTest exercises Panel's restart executor with simulated relays and the console's focus, stop and resume decisions. Android callback delivery and the shared command mutex still need an instrumented test with two activities. Keep the lock around the entire command, including the fresh read. Verify that only one activity proceeds and recovery guidance survives refresh without automatically restoring power.
+BootLifecycleTest exercises Panel's restart executor with simulated relays and the console's focus, stop and resume decisions. ActivityLifecycleTest covers Android pause, stop and resume with two activities and a test-held shared command mutex. A real DeX focus change during a Windows boot remains a field check. Keep the lock around the entire command, including the fresh read. Verify that only one activity proceeds and recovery guidance survives refresh without automatically restoring power.
 
 Use [quality gates](quality.md) and the [DeX field procedure](dex.md#performance-and-acceptance). Fix the offline port check first. Collect a short local, redacted run report on Android so it survives the Fedora-to-Windows switch. Record elapsed times for status, stream probe, client launch and return. Mark first frame unknown unless independently observed. Do not store credentials, host names, device IDs, screenshots or raw logs.
 
