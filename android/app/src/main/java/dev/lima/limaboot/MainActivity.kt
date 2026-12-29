@@ -299,6 +299,7 @@ class MainActivity : ComponentActivity() {
     private val gaming by lazy { Gaming(this) }
     private var inGame by mutableStateOf(false)
     private var needsCleanup by mutableStateOf(false)
+    private var controls by mutableStateOf(false)
     private var console by mutableStateOf(false)
 
     private var autoArmed by mutableStateOf(true)
@@ -552,6 +553,10 @@ class MainActivity : ComponentActivity() {
                         onDispose { window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
                     }
                     BackHandler(settings, close)
+                    val tv = displayId != null && configuration.orientation ==
+                        android.content.res.Configuration.ORIENTATION_LANDSCAPE
+                    BackHandler(tv && controls && !settings && !console && panel.confirmation == null &&
+                        !panel.waiting && !panel.busy && panel.shutdownReview == null) { controls = false }
                     if (settings) Connections(panel, close, ::enableUpdates)
                     else if (autoQueued || pendingPlay?.desktop == true) Preparing(pads, panel.hostName) {
                         autoQueued = false
@@ -566,6 +571,18 @@ class MainActivity : ComponentActivity() {
                             console = false
                             panel.refresh()
                         }
+                    } else if (tv && !controls && !panel.waiting && panel.confirmation == null &&
+                        panel.shutdownReview == null) {
+                        TvHome(window, panel, pads, {
+                            autoArmed = false
+                            controls = true
+                        }, {
+                            autoArmed = false
+                            toggleGaming()
+                        }, {
+                            autoArmed = false
+                            play(library = true)
+                        })
                     } else Dashboard(panel, { pendingPlay = null; panel.leaveDashboard(); settings = true }, { toggleGaming() }) {
                         pendingPlay = null
                         autoArmed = false

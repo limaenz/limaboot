@@ -55,7 +55,7 @@ The debug APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`.
 
 ## Project status
 
-Experimental version 0.12.1. A Galaxy S25 FE completed Smart Life authorization, linked two outlets and displayed Fedora status and Tuya power readings. Power transitions are covered by mock tests. On a Galaxy S25 FE, Android reported one connected gamepad and a 1920 × 1080 DeX window on three consecutive direct launches. Live shutdown, cold start, Windows streaming and controller input during gameplay still need verification with this version.
+Experimental version 0.13.0. A Galaxy S25 FE completed Smart Life authorization, linked two outlets and displayed Fedora status and Tuya power readings. Power transitions are covered by mock tests. With 0.12.1 on a Galaxy S25 FE, Android reported one connected gamepad and a 1920 × 1080 DeX window on three consecutive direct launches. Live shutdown, cold start, Windows streaming and controller input during gameplay still need verification with this version.
 
 ## Contributing
 

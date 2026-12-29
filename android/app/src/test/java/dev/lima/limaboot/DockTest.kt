@@ -27,6 +27,16 @@ class DockTest {
         assertEquals(0, padCount(emptyList()))
     }
 
+    @Test fun tvHomeOffersManualPlayOnlyWhenWindowsIsAvailable() {
+        val pc = Snapshot(listOf(windows))
+        assertTrue(pc.canPlayOnTv(false, false))
+        assertFalse(pc.canPlayOnTv(true, false))
+        assertFalse(pc.canPlayOnTv(false, true))
+        assertFalse(Snapshot(listOf(fedora)).canPlayOnTv(false, false))
+        assertFalse(Snapshot(listOf(fedora, windows)).canPlayOnTv(false, false))
+        assertFalse(Snapshot().canPlayOnTv(false, false))
+    }
+
     @Test fun onlyOneVerifiedWindowsStreamCanLaunch() {
         assertTrue(Snapshot(listOf(windows)).readyForDesktop())
         assertFalse(Snapshot(listOf(windows.copy(streamPort = false))).readyForDesktop())

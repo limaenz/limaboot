@@ -34,6 +34,8 @@ Use a single Windows startup path for Playnite Fullscreen with your chosen theme
 
 ## Keep one desktop
 
+The external landscape home lives inside limaboot. It leaves the Samsung launcher, wallpaper and phone home screen intact. Choose **PC controls** for power and boot options or **Nightjar** for the paired library. When Windows is available, **Start gaming** becomes the primary action. Back returns from PC controls. The entrance and selection effects stop at rest.
+
 1. Connect the powered USB-C hub and TV. If the TV mirrors the phone, select **Samsung DeX** from the phone's DeX notification. [Standalone tablet mode and DeX for PC](https://www.samsung.com/us/support/answer/ANS10001955/) are separate features. Samsung dropped DeX for PC in One UI 7.
 2. From the phone, choose **Console → Open on connected display**. Alternatively, open **Apps** on the bottom taskbar and launch limaboot on the TV. Keep it in the foreground with a controller connected for [DeX auto-start](gaming.md#dex-auto-start). Use the [window's full-screen control](https://www.samsung.com/us/support/answer/ANS10002880/) when available. The streaming client controls playback.
 3. Close unrelated windows before disconnecting. The [One UI 8 redesign notes](https://www.samsung.com/us/support/answer/ANS10001972/) describe earlier session-restore limitations. The [Brazilian firmware history](https://doc.samsungmobile.com/SM-S731B/035770251009/eng.html) later introduced remembered window positions and sizes. Verify that fullscreen persists independently after a reconnect. DeX has its own app order, lacks Apps menu folders, and can show duplicate taskbar icons. Themes affect icons only.

@@ -69,16 +69,7 @@ internal fun Console(window: Window, panel: Panel, pads: Int, active: Boolean, s
     BackHandler(onBack = close)
     val focus = remember { FocusRequester() }
     if (active) {
-        DisposableEffect(window) {
-            val bars = WindowCompat.getInsetsController(window, window.decorView)
-            val previous = bars.systemBarsBehavior
-            bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            bars.hide(WindowInsetsCompat.Type.systemBars())
-            onDispose {
-                bars.show(WindowInsetsCompat.Type.systemBars())
-                bars.systemBarsBehavior = previous
-            }
-        }
+        Immersive(window)
         LaunchedEffect(Unit) { focus.requestFocus() }
     }
     ConsoleFrame(pads, if (playing) "Gaming" else panel.gameTitle.ifBlank { "Desktop" },
@@ -162,26 +153,7 @@ private fun ConsoleFrame(pads: Int, title: String, host: String, back: (() -> Un
         val inset = maxWidth * .06f
         val vertical = maxHeight * .05f
         val gap = maxHeight * if (wide) .12f else .18f
-        Canvas(Modifier.fillMaxSize().clipToBounds()) {
-            val radius = if (wide) size.width * .43f else size.width * .56f
-            val pivot = Offset(size.width * .98f, size.height * if (wide) .45f else .14f)
-            val stroke = Stroke((radius / 440f).coerceAtLeast(.8f))
-            repeat(74) {
-                val t = it / 74f
-                val fade = (1 - t) * (1 - t)
-                val x = radius * (1 - .52f * t)
-                val y = radius * (.9f - .25f * t)
-                rotate(-60 + 68 * t, pivot) {
-                    drawOval(Color.White.copy(alpha = .1f + .65f * fade * fade),
-                        pivot + Offset(.24f * t * radius - x, .14f * t * radius - y),
-                        Size(x * 2, y * 2), style = stroke)
-                }
-            }
-            drawRect(Brush.horizontalGradient(0f to Color.Black, .46f to Color.Black,
-                1f to Color.Transparent))
-            drawRect(Brush.verticalGradient(0f to Color.Black,
-                .24f to Color.Transparent, (if (wide) 1f else .44f) to Color.Black))
-        }
+        Contours(wide)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(inset, vertical)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (back != null) RoundControl(Symbol.Back, "Exit console", click = back)
@@ -216,4 +188,42 @@ internal fun Preparing(pads: Int, host: String, cancel: () -> Unit) {
         OutlinedButton(cancel, Modifier.focusRequester(focus).heightIn(min = 52.dp)) { Text("Cancel") }
     }
     LaunchedEffect(Unit) { focus.requestFocus() }
+}
+
+@Composable
+internal fun Contours(wide: Boolean) {
+    Canvas(Modifier.fillMaxSize().clipToBounds()) {
+        val radius = if (wide) size.width * .43f else size.width * .56f
+        val pivot = Offset(size.width * .98f, size.height * if (wide) .45f else .14f)
+        val stroke = Stroke((radius / 440f).coerceAtLeast(.8f))
+        repeat(74) {
+            val t = it / 74f
+            val fade = (1 - t) * (1 - t)
+            val x = radius * (1 - .52f * t)
+            val y = radius * (.9f - .25f * t)
+            rotate(-60 + 68 * t, pivot) {
+                drawOval(Color.White.copy(alpha = .1f + .65f * fade * fade),
+                    pivot + Offset(.24f * t * radius - x, .14f * t * radius - y),
+                    Size(x * 2, y * 2), style = stroke)
+            }
+        }
+        drawRect(Brush.horizontalGradient(0f to Color.Black, .46f to Color.Black,
+            1f to Color.Transparent))
+        drawRect(Brush.verticalGradient(0f to Color.Black,
+            .24f to Color.Transparent, (if (wide) 1f else .44f) to Color.Black))
+    }
+}
+
+@Composable
+internal fun Immersive(window: Window) {
+    DisposableEffect(window) {
+        val bars = WindowCompat.getInsetsController(window, window.decorView)
+        val previous = bars.systemBarsBehavior
+        bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        bars.hide(WindowInsetsCompat.Type.systemBars())
+        onDispose {
+            bars.show(WindowInsetsCompat.Type.systemBars())
+            bars.systemBarsBehavior = previous
+        }
+    }
 }
