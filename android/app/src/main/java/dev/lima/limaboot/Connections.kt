@@ -79,6 +79,7 @@ internal fun Connections(panel: Panel, close: () -> Unit, enableUpdates: () -> U
                     else -> error = "Could not save keys."
                 }
             }, Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text("Save and connect", fontSize = 16.sp) }
+            ActivityReport()
         }
         Column(Modifier.widthIn(max = if (wide) 1060.dp else 560.dp).fillMaxWidth().verticalScroll(rememberScrollState())
             .padding(horizontal = 22.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {

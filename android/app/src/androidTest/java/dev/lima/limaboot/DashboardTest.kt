@@ -1,7 +1,10 @@
 package dev.lima.limaboot
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -44,12 +47,12 @@ class DashboardTest {
     private var width by mutableIntStateOf(360)
     private var height by mutableIntStateOf(740)
 
-    private fun render() {
+    private fun render(hint: Boolean = false) {
         ui.setContent {
             MaterialTheme(colorScheme = stationColors) {
                 CompositionLocalProvider(LocalDensity provides Density(1f, 1f)) {
                     Box(Modifier.requiredSize(width.dp, height.dp)) {
-                        Dashboard(panel, external, 1, false, false, {}, {}) {
+                        Dashboard(panel, external, 1, false, hint, {}, {}) {
                             starts++
                             panel.confirmation = it
                         }
@@ -110,9 +113,21 @@ class DashboardTest {
             SessionReport.record(context, Milestone.REQUESTED)
             SessionReport.record(context, Milestone.RETURNED)
         }
-        assertEquals(12, SessionReport.lines(context).size)
-        SessionReport.clear(context)
+        assertEquals(17, SessionReport.lines(context).size)
+        ui.setContent { MaterialTheme(colorScheme = stationColors) { Column(Modifier.verticalScroll(rememberScrollState())) { ActivityReport() } } }
+        ui.onNodeWithText("Copy report").performScrollTo().assertIsDisplayed()
+        ui.onNodeWithText("Clear report").performScrollTo().performClick()
+        ui.onNodeWithText("ACTIVITY").assertDoesNotExist()
         assertTrue(SessionReport.lines(context).isEmpty())
+    }
+
+    @Test fun windowedDexPointsToTheWindowButton() {
+        external = true
+        render(hint = true)
+        ui.onNodeWithText("For full screen, select").assertIsDisplayed()
+        ui.onNodeWithText("at the top right.").assertIsDisplayed()
+        ui.runOnIdle { external = false }
+        ui.onNodeWithText("For full screen, select").assertDoesNotExist()
     }
 
     @Test fun checkClientWithoutLaunchingIt() {

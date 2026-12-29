@@ -85,9 +85,7 @@ internal fun DisplayMenu(width: Int, height: Int, pads: Int, windowed: Boolean,
                          close: () -> Unit, fit: () -> Unit, fullscreen: () -> Unit) {
     androidx.activity.compose.BackHandler(onBack = close)
     val focus = remember { FocusRequester() }
-    val context = androidx.compose.ui.platform.LocalContext.current
     val view = androidx.compose.ui.platform.LocalView.current
-    var events by remember { mutableStateOf(SessionReport.lines(context)) }
     Box(Modifier.fillMaxSize().background(Color.Black).padBack(close), contentAlignment = Alignment.Center) {
         Column(Modifier.widthIn(max = 480.dp).fillMaxWidth().verticalScroll(rememberScrollState())
             .enterPanel().padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -109,13 +107,40 @@ internal fun DisplayMenu(width: Int, height: Int, pads: Int, windowed: Boolean,
             Section("CONTROLLERS", "$pads connected")
             Text("Use the D-pad to move, A to select and B to go back.", color = ash)
             Text("To leave a stream, press Start + Back + LB + RB, then choose Leave.", color = ash)
-            if (events.isNotEmpty()) {
-                Section("LAST SESSION")
-                events.forEach { Text(it, color = ash) }
-                val clear = { SessionReport.clear(context); events = emptyList<String>() }
-                androidx.compose.material3.TextButton(clear, Modifier.padSelect(clear)) { Text("Clear report") }
-            }
+            ActivityReport()
         }
     }
     InitialFocus(focus, true)
+}
+
+// The same local report on the phone and on DeX. It leaves the app only when the user copies it.
+@Composable
+internal fun ActivityReport() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var events by remember { mutableStateOf(SessionReport.lines(context)) }
+    if (events.isEmpty()) return
+    Section("ACTIVITY")
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        events.forEach { Text(it, color = ash, fontSize = 14.sp) }
+    }
+    val copy = {
+        context.getSystemService(android.content.ClipboardManager::class.java)
+            ?.setPrimaryClip(android.content.ClipData.newPlainText("limaboot activity", events.joinToString("\n")))
+        Unit
+    }
+    val clear = { SessionReport.clear(context); events = emptyList<String>() }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        androidx.compose.material3.OutlinedButton(copy, Modifier.padSelect(copy)) { Text("Copy report") }
+        androidx.compose.material3.TextButton(clear, Modifier.padSelect(clear)) { Text("Clear report") }
+    }
+}
+
+// The window button is the only control this DeX build honors. See docs/dex-platform.md.
+@Composable
+internal fun ExpandHint(before: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(before, color = ash)
+        Glyph(Symbol.Expand, 16, ash)
+        Text("at the top right.", color = ash)
+    }
 }

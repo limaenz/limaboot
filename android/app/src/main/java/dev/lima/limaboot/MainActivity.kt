@@ -3,6 +3,7 @@ package dev.lima.limaboot
 import android.app.ActivityOptions
 import android.graphics.Rect
 import android.view.Display
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import android.content.Intent
 import android.os.Bundle
@@ -52,19 +53,12 @@ class MainActivity : ComponentActivity() {
     }
 
     private var fullscreenDisplay: Int? = null
-    private var windowed by mutableStateOf(false)
-    private var fullscreenHint by mutableStateOf(false)
-
-    override fun onMultiWindowModeChanged(isInMultiWindowMode: Boolean, newConfig: android.content.res.Configuration) {
-        super.onMultiWindowModeChanged(isInMultiWindowMode, newConfig)
-        windowed = isInMultiWindowMode
-        fullscreenHint = false
-    }
+    // Some DeX builds refuse the request and leave only the window's own button.
+    private var fullscreenDenied by mutableStateOf(false)
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (!hasFocus || !foreground || isFinishing || android.os.Build.VERSION.SDK_INT < 34) return
-        windowed = isInMultiWindowMode
         val id = window.decorView.dockDisplay()
         if (id == null) {
             fullscreenDisplay = null
@@ -78,24 +72,18 @@ class MainActivity : ComponentActivity() {
             window.insetsController?.setSystemBarsAppearance(transparent, transparent or
                 android.view.WindowInsetsController.APPEARANCE_LIGHT_CAPTION_BARS)
         }
-        enterFullscreen(false)
+        enterFullscreen()
     }
 
-    private fun enterFullscreen(interactive: Boolean) {
+    private fun enterFullscreen() {
         if (android.os.Build.VERSION.SDK_INT < 34 || !foreground || !hasWindowFocus() ||
             window.decorView.dockDisplay() == null || !isInMultiWindowMode) return
         runCatching {
             requestFullscreenMode(FULLSCREEN_MODE_REQUEST_ENTER, object : android.os.OutcomeReceiver<Void?, Throwable> {
-                override fun onResult(result: Void?) {
-                    if (interactive) window.decorView.postDelayed({
-                        if (!isDestroyed) fullscreenHint = isInMultiWindowMode
-                    }, 600)
-                }
-                override fun onError(error: Throwable) {
-                    if (interactive) runOnUiThread { fullscreenHint = isInMultiWindowMode }
-                }
+                override fun onResult(result: Void?) = Unit
+                override fun onError(error: Throwable) = runOnUiThread { fullscreenDenied = true }
             })
-        }.onFailure { if (interactive) fullscreenHint = true }
+        }.onFailure { fullscreenDenied = true }
     }
 
     private fun holdingBoot() = flow.holdingBoot(window.decorView.dockDisplay(),
@@ -288,6 +276,8 @@ class MainActivity : ComponentActivity() {
                     val tv = displayId != null && gaming.supported
                     val pads = if (tv) controllerCount() else 0
                     val external = tv && focused
+                    // DeX reports a borderless window as multi-window too. Only the caption tells them apart.
+                    val caption = tv && WindowInsets.captionBar.getTop(LocalDensity.current) > 0
                     val monitor = if (foreground && displayId == null) currentDock(window.decorView, monitor = true) else null
                     LaunchedEffect(monitor, focused, panel.busy, panel.waiting, Installer.running, settings, console) {
                         if (monitor != null && focused && !settings && !needsCleanup && !stopping &&
@@ -375,7 +365,7 @@ class MainActivity : ComponentActivity() {
                     if (tv) Immersive(window)
                     if (settings) Connections(panel, close, ::enableUpdates)
                     else if ((dockRequested && panel.confirmation == null) || pendingPlay) {
-                        Preparing(pads, panel.hostName, when {
+                        Preparing(pads, panel.hostName, windowed = fullscreenDenied, stage = when {
                             panel.busy -> panel.notice.ifBlank { "Verifying request…" }
                             panel.launchDesktop && !focused -> "Windows is ready. Select this window to continue."
                             pendingPlay -> "Preparing Nightjar…"
@@ -404,7 +394,7 @@ class MainActivity : ComponentActivity() {
                                 } else sessionMessage = "Check the official Nightjar installation."
                             }
                         }
-                    } else Dashboard(panel, tv, pads, windowed, fullscreenHint, { enterFullscreen(true) }, {
+                    } else Dashboard(panel, tv, pads, caption && !fullscreenDenied, caption && fullscreenDenied, ::enterFullscreen, {
                         panel.leaveDashboard()
                         settings = true
                     }) { request ->

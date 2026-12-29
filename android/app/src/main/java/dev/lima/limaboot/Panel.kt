@@ -157,8 +157,12 @@ internal class Panel(application: Application) : AndroidViewModel(application), 
         return true
     }
 
+    private fun note(event: Milestone, watts: Double? = null) =
+        SessionReport.record(getApplication(), event, watts)
+
     private fun publish(result: Snapshot) {
         state = result
+        result.idleWatts()?.let { note(Milestone.READING, it) }
         if (notice == RESTART_OFF && !result.canStart) notice = ""
         val review = shutdownReview ?: return
         if (!review.retain(result, offlineObserved)) {
@@ -232,10 +236,12 @@ internal class Panel(application: Application) : AndroidViewModel(application), 
                 if (item.action == "restart") {
                     val mapping = ids
                     notice = "Restarting outlet…"
+                    note(Milestone.RESTART)
                     val executor = PanelRestart(mapping, { session == startSession }, { ids },
                         ::vpnConnected, { config }, ::inGrace)
                     val result = executor.run(item.room, fresh, read = { read() }, markBoot = {
                         notice = "Restoring power…"
+                        note(Milestone.OFF)
                         markBoot()
                     }, switch = { fixed, room, on ->
                         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -247,9 +253,13 @@ internal class Panel(application: Application) : AndroidViewModel(application), 
                         notice = result.status.restartNotice()
                         return@launch
                     }
+                    note(Milestone.ON)
                 } else if (target.direct) {
                     val mapping = ids
-                    if (item.action == "power_on") markBoot()
+                    if (item.action == "power_on") {
+                        markBoot()
+                        note(Milestone.POWER)
+                    }
                     kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                         outlets.switch(mapping, item.room, item.action == "power_on")
                     }
@@ -260,13 +270,17 @@ internal class Panel(application: Application) : AndroidViewModel(application), 
                         return@launch
                     }
                     if (item.action == "disconnect") {
-                        if (state.hub?.plugs?.get(item.room)?.relay == "off") dismissReview()
-                        else notice = "Outlet change unconfirmed."
+                        if (state.hub?.plugs?.get(item.room)?.relay == "off") {
+                            dismissReview()
+                            note(Milestone.OFF)
+                        } else notice = "Outlet change unconfirmed."
                         return@launch
                     }
+                    note(Milestone.ON)
                 } else {
                     markBoot()
                     Station.send(config.getValue(target.role), target, item.action, item.room)
+                    if (item.action == "switch") note(Milestone.SWITCH)
                 }
                 notice = "Request accepted. Waiting for an update."
                 val goal = when (item.host.role) {
@@ -332,14 +346,14 @@ internal class Panel(application: Application) : AndroidViewModel(application), 
                 notice = "Requesting shutdown…"
                 Station.send(config.getValue(host.role), host, "shutdown", "")
                 shutdownReview = shutdownReview?.copy(accepted = true, requestedAt = java.time.Instant.now())
-                SessionReport.record(getApplication(), Milestone.SHUTDOWN)
+                note(Milestone.SHUTDOWN)
                 notice = "Shutdown accepted. Outlet left on."
                 delay(2500)
                 publish(read())
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (_: Exception) {
-                SessionReport.record(getApplication(), Milestone.UNKNOWN)
+                note(Milestone.UNKNOWN)
                 notice = "Shutdown unconfirmed. Outlet left on."
             } finally {
                 busy = false
@@ -361,11 +375,16 @@ internal class Panel(application: Application) : AndroidViewModel(application), 
         monitor = viewModelScope.launch {
             try {
                 val reached = kotlinx.coroutines.withTimeoutOrNull(240_000) {
+                    var responded = false
                     while (true) {
                         val checkingStream = playRequested
                         val result = read(probeStream = checkingStream, pcOnly = checkingStream)
                         state = result
                         val pc = result.pc
+                        if (pc?.role == Role.WINDOWS && !responded) {
+                            responded = true
+                            note(Milestone.WINDOWS)
+                        }
                         if (pc != null && (goal == null || pc.role == goal) && (!playRequested || result.readyForDesktop())) {
                             notice = ""
                             desktopDeadline = SystemClock.elapsedRealtime() + 15_000

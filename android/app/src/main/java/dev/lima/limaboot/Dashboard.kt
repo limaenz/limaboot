@@ -109,7 +109,7 @@ internal fun Dashboard(panel: DashboardPort, dex: Boolean, pads: Int, windowed: 
                     RoundControl(Symbol.Refresh, "Refresh", click = panel::refresh)
                 RoundControl(Symbol.Settings, "Connections", enabled, settings)
             }
-            if (dex && windowed && hint) Text("Choose Full screen in the DeX window menu.", color = ash)
+            if (dex && hint) ExpandHint("For full screen, select")
             if (wide) {
                 Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(if (spacious) 92.dp else 28.dp),
                     verticalAlignment = if (spacious) Alignment.CenterVertically else Alignment.Top) {

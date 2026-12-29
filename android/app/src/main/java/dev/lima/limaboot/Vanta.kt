@@ -26,7 +26,7 @@ val stationColors = darkColorScheme(
     surfaceContainerHigh = selection, error = Color.White, onError = Color.Black
 )
 
-enum class Symbol { Logo, Settings, Back, External, Pad, Plug, Plus, Down, Monitor, Power, Refresh }
+enum class Symbol { Logo, Settings, Back, External, Pad, Plug, Plus, Down, Monitor, Power, Refresh, Expand }
 
 @Composable
 fun Glyph(symbol: Symbol, sizeDp: Int = 24, ink: Color = Color.White) {
@@ -88,6 +88,13 @@ fun Glyph(symbol: Symbol, sizeDp: Int = 24, ink: Color = Color.White) {
                 Symbol.Power -> {
                     line(12f,2f,12f,11f)
                     drawArc(ink,-54f,288f,false,Offset(3f,3f),androidx.compose.ui.geometry.Size(18f,18f),style=stroke)
+                }
+                Symbol.Expand -> {
+                    for (x in listOf(4f, 20f)) for (y in listOf(4f, 20f)) {
+                        val inward = if (x < 12f) 5f else -5f
+                        val down = if (y < 12f) 5f else -5f
+                        line(x, y, x + inward, y); line(x, y, x, y + down)
+                    }
                 }
                 Symbol.Refresh -> {
                     drawArc(ink,-10f,327f,false,Offset(3f,3f),androidx.compose.ui.geometry.Size(18f,18f),style=stroke)
