@@ -10,6 +10,8 @@
     <application android:label="limaboot" android:allowBackup="false" android:fullBackupContent="false"
         android:dataExtractionRules="@xml/backup_rules" android:usesCleartextTraffic="false"
         android:icon="@drawable/limaboot" android:theme="@style/Limaboot">
+        <meta-data android:name="com.samsung.android.sdk.multiwindow.deXLaunchWidth" android:value="100"/>
+        <meta-data android:name="com.samsung.android.sdk.multiwindow.deXLaunchHeight" android:value="100"/>
         <activity android:name="dev.lima.limaboot.MainActivity" android:exported="false" android:resizeableActivity="true" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"/>
         <receiver android:name=".GamingExpiry" android:exported="false">
             <intent-filter>

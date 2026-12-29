@@ -133,6 +133,14 @@ private fun Status(panel: Panel, settings: () -> Unit, play: () -> Unit) {
             noPC -> Button(settings, enabled = enabled) { Text("Set up connections") }
             state.canStart && !panel.waiting -> Text("Choose the outlet connected to your PC.", color = ash)
         }
+        panel.update?.takeIf { enabled && review == null }?.let { version ->
+            val context = LocalContext.current
+            TextButton({
+                val url = android.net.Uri.parse("https://github.com/RamazanKara/nightjar/releases/tag/v$version")
+                if (runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, url)) }.isFailure)
+                    panel.notice = "Open Nightjar to check for updates."
+            }) { Text("Nightjar $version available") }
+        }
         if (panel.notice.isNotBlank()) Text(panel.notice, color = ash)
         state.errors.forEach { Text(it, color = ash) }
         if (panel.waiting) {

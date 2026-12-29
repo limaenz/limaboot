@@ -2,6 +2,9 @@ package dev.lima.limaboot
 
 import android.app.ActivityOptions
 import android.app.Application
+import android.graphics.Rect
+import android.view.Display
+import androidx.compose.ui.platform.LocalConfiguration
 import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
@@ -31,11 +34,12 @@ data class Confirmation(val host: Host, val action: String, val title: String, v
 
 class Panel(application: Application) : AndroidViewModel(application) {
     private val vault = Vault(application)
-    private val preferences = application.getSharedPreferences("display", 0)
+    internal val preferences = application.getSharedPreferences("display", 0)
     var hostName by mutableStateOf(preferences.getString("nightjar", "").orEmpty())
         private set
     var gameTitle by mutableStateOf(preferences.getString("gameTitle", "").orEmpty())
         private set
+    var update by mutableStateOf<String?>(null)
     var notice by mutableStateOf("")
     var config by mutableStateOf(runCatching { vault.load() }.getOrElse {
         notice = "Set up your connections again."
@@ -235,14 +239,14 @@ class Panel(application: Application) : AndroidViewModel(application) {
         if (waiting && pendingGoal == Role.WINDOWS) playRequested = true
     }
 
-    fun watch(goal: Role? = null) {
+    fun watch(goal: Role? = null, play: Boolean = false) {
         if (waiting || config.keys.none { it != Role.PLUGS }) {
             if (!waiting) notice = "Connect a PC to monitor startup."
             return
         }
         backgroundRead?.cancel()
         pendingGoal = goal
-        playRequested = false
+        playRequested = play && goal == Role.WINDOWS
         waiting = true
         launchDesktop = false
         notice = ""
@@ -255,7 +259,7 @@ class Panel(application: Application) : AndroidViewModel(application) {
                         if (checkingStream != playRequested) continue
                         state = result
                         val pc = result.pc
-                        if (pc != null && (goal == null || pc.role == goal) && (!playRequested || pc.streamPort)) {
+                        if (pc != null && (goal == null || pc.role == goal) && (!playRequested || result.readyForDesktop())) {
                             notice = ""
                             desktopDeadline = SystemClock.elapsedRealtime() + 15_000
                             launchDesktop = playRequested
@@ -294,14 +298,20 @@ class MainActivity : ComponentActivity() {
     private var needsCleanup by mutableStateOf(false)
     private var console by mutableStateOf(false)
 
+    private var autoArmed by mutableStateOf(false)
+    private var autoQueued by mutableStateOf(false)
+
     override fun onResume() {
         super.onResume()
         foreground = true
         syncGaming()
-        if (!settings && !console) panel.refresh()
+        autoArmed = !settings && !console && !gaming.pending
+        if (autoArmed) panel.refresh()
     }
 
     override fun onPause() {
+        autoQueued = false
+        autoArmed = false
         foreground = false
         panel.leaveDashboard()
         super.onPause()
@@ -316,12 +326,14 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun toggleGaming(library: Boolean = false) {
+    private fun toggleGaming(library: Boolean = false, desktop: Boolean = false) {
+        autoArmed = false
+        autoQueued = false
         if (!foreground) return
         console = true
         panel.leaveDashboard()
         panel.notice = ""
-        if (!gaming.supported) return play(library)
+        if (!gaming.supported) return play(library, desktop = desktop)
         if (!gaming.allowed) {
             val intent = Intent(android.provider.Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
             if (runCatching { startActivity(intent) }.isFailure)
@@ -343,14 +355,16 @@ class MainActivity : ComponentActivity() {
             return
         }
         inGame = true
-        play(library)
+        play(library, desktop = desktop)
     }
 
-    private fun play(library: Boolean = false, resume: Boolean = false) {
+    private fun play(library: Boolean = false, resume: Boolean = false, desktop: Boolean = false) {
         if (!foreground) return
         val client = "com.butterpollo.client"
-        val target = streamTarget(panel.hostName, panel.gameTitle, library)
-        val options = ActivityOptions.makeBasic().setLaunchDisplayId(window.decorView.display.displayId)
+        val target = streamTarget(panel.hostName, if (desktop) "Desktop" else panel.gameTitle, library)
+        val screen = window.decorView.display ?: return
+        val options = ActivityOptions.makeBasic().setLaunchDisplayId(screen.displayId)
+        if (screen.displayId != Display.DEFAULT_DISPLAY) options.launchBounds = Rect()
         fun launch(intent: Intent?) = intent != null && runCatching {
             startActivity(intent, options.toBundle())
         }.isSuccess
@@ -383,9 +397,45 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     }
+                    val pads = if (foreground) controllerCount() else 0
+                    val configuration = LocalConfiguration.current
+                    val screen = window.decorView.display
+                    val external = screen != null && screen.displayId != Display.DEFAULT_DISPLAY &&
+                        screen.flags and Display.FLAG_PRESENTATION != 0
+                    val dock = docked(external, configuration.orientation ==
+                        android.content.res.Configuration.ORIENTATION_LANDSCAPE, pads, panel.hostName)
+                    val eligible = foreground && dock && !settings && !console && panel.shutdownReview == null &&
+                        panel.confirmation == null && Role.WINDOWS in panel.config && !gaming.pending
+                    LaunchedEffect(eligible, autoArmed, panel.busy, panel.waiting, panel.state.pc?.role) {
+                        if (autoQueued && !panel.launchDesktop && (!eligible || !panel.waiting)) {
+                            autoQueued = false
+                            if (panel.waiting) panel.stopWatching()
+                        }
+                        if (eligible && autoArmed && !panel.busy) {
+                            if (panel.waiting && panel.pendingGoal == Role.WINDOWS) {
+                                autoArmed = false
+                                autoQueued = true
+                                panel.queuePlay()
+                            } else if (!panel.waiting && panel.state.pc?.role == Role.WINDOWS) {
+                                autoArmed = false
+                                autoQueued = true
+                                panel.watch(Role.WINDOWS, play = true)
+                            }
+                        }
+                    }
+                    val idle = foreground && !settings && !console && !dock && !panel.busy &&
+                        !panel.waiting && panel.confirmation == null && panel.shutdownReview == null
+                    LaunchedEffect(idle) {
+                        if (idle) {
+                            delay(3000)
+                            panel.update = availableUpdate(applicationContext, panel.preferences)
+                        }
+                    }
                     LaunchedEffect(foreground, panel.launchDesktop) {
                         if (foreground && panel.launchDesktop && panel.consumeDesktop()) {
-                            toggleGaming()
+                            val automatic = autoQueued
+                            autoQueued = false
+                            if (!automatic || eligible) toggleGaming(desktop = automatic)
                         }
                     }
                     LaunchedEffect(foreground, inGame) {
@@ -401,14 +451,15 @@ class MainActivity : ComponentActivity() {
                     }
                     BackHandler(settings, close)
                     if (settings) Connections(panel, close)
-                    else if (console) Console(window, panel, foreground, gaming.supported, gaming.allowed,
-                        inGame, needsCleanup, ::toggleGaming, { play(it, resume = inGame) }) {
+                    else if (console) Console(window, panel, pads, foreground, gaming.supported, gaming.allowed,
+                        inGame, needsCleanup, { toggleGaming(it) }, { play(it, resume = inGame) }) {
                         if (gaming.pending) moveTaskToBack(true)
                         else {
                             console = false
                             panel.refresh()
                         }
                     } else Dashboard(panel, { panel.leaveDashboard(); settings = true }, { toggleGaming() }) {
+                        autoArmed = false
                         panel.leaveDashboard()
                         panel.notice = ""
                         console = true

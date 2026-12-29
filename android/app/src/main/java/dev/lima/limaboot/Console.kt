@@ -35,7 +35,7 @@ internal fun streamTarget(host: String, title: String, library: Boolean): Stream
 }
 
 @Composable
-private fun controllerCount(): Int {
+internal fun controllerCount(): Int {
     val input = LocalContext.current.getSystemService(InputManager::class.java) ?: return 0
     var count by remember { mutableIntStateOf(0) }
     DisposableEffect(input) {
@@ -57,7 +57,7 @@ private fun controllerCount(): Int {
 }
 
 @Composable
-internal fun Console(window: Window, panel: Panel, active: Boolean, supported: Boolean, allowed: Boolean,
+internal fun Console(window: Window, panel: Panel, pads: Int, active: Boolean, supported: Boolean, allowed: Boolean,
                      playing: Boolean, cleanup: Boolean, toggle: (Boolean) -> Unit,
                      launch: (Boolean) -> Unit, close: () -> Unit) {
     BackHandler(onBack = close)
@@ -75,7 +75,6 @@ internal fun Console(window: Window, panel: Panel, active: Boolean, supported: B
         }
         LaunchedEffect(Unit) { focus.requestFocus() }
     }
-    val pads = if (active) controllerCount() else 0
     Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.Center) {
         Column(Modifier.widthIn(max = 460.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -131,3 +130,8 @@ internal fun GamingButton(label: String, playing: Boolean, modifier: Modifier = 
         }
     }
 }
+
+internal fun docked(secondary: Boolean, landscape: Boolean, controllers: Int, host: String) =
+    secondary && landscape && controllers > 0 && host.isNotBlank()
+
+internal fun Snapshot.readyForDesktop() = pc?.role == Role.WINDOWS && pc.streamPort && errors.isEmpty()

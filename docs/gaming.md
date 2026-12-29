@@ -6,6 +6,14 @@
 2. In limaboot → Connections, enter the paired PC name exactly. Leave **Launch title** empty for Desktop or enter an exact library title such as Steam Big Picture if your host publishes it. Leave the PC blank to open Nightjar itself.
 3. On Android 15 or newer, tap the controller icon and allow **Do Not Disturb** access for limaboot. Return to limaboot and tap **Start gaming**. If you prefer, **Play without silence** skips this access. Earlier Android releases launch Nightjar without changing interruption settings.
 
+## DeX auto-start
+
+Connect the hub, monitor and one or more gamepads. Use extended DeX, open limaboot **on the monitor** in a landscape window and keep it in the foreground. Android must expose the display as a secondary presentation display and identify a physical gamepad. A phone in landscape or simple screen mirroring does not qualify.
+
+The automatic path always requests **Desktop**. It checks the Windows service and Rubylight before launch. If Fedora is running, save your work and confirm the switch. If both outlets are off, choose the correct room and confirm power-on. Neither action runs automatically. Once startup is being tracked, **Stop waiting** cancels the queue. Leaving limaboot or losing the controller before launch cancels automatic waiting. Stopping gaming returns to the dashboard without immediately launching again.
+
+Samsung window metadata and an empty launch rectangle request full screen. Android, DeX and the client can override placement or restore a previous window. The stream uses the client’s own video settings. A PC that only works by LAN address may still need the manual launcher if its private service is unavailable.
+
 ## Play and return
 
 **Start gaming** launches the selected title. **Browse library** opens the paired library without requesting a game. **Play when ready** waits for the Windows stream port before starting. Open limaboot on the intended display first. Android and DeX decide window placement, and Nightjar owns full screen during playback. A controller count describes Android input devices, not the number of players accepted by the host.
@@ -24,3 +32,9 @@ Configure these in Nightjar once. The launch shortcut does not write client pref
 - For a direct USB-C controller, avoid simultaneously pairing the same controller over Bluetooth. Connect both before launch and test each in the game. Use wired audio or HDMI for predictable audio delay. Leave microphone forwarding off unless needed.
 - On a variable remote path or a warm phone, try 720p60 at 8 Mbps first. If frame delivery is uneven, compare **Balanced** pacing. Test **Ultra low latency** only on a stable path. For 120 fps, check the encoder, phone, hub and display first. Higher rates can increase power and heat.
 - Verify with the same game and scene for 15 minutes on each display. Temporarily enable stream statistics. Compare network loss, decode time, dropped frames and battery drain. Turn statistics off after testing. Stop if Android shows a thermal warning. These are suggested starting values, not measured results.
+
+## Updates
+
+On a non-metered network, after three seconds on an idle dashboard outside the docked setup, limaboot checks GitHub for a stable Android release at most once per day. GitHub sees the connection IP. No pairing data is sent. A link appears only for a newer stable APK. Nightjar retains its own update flow. Android may require approval. There is no silent installer or update service running during play.
+
+Dependabot checks the Gradle project weekly. Review compatibility, run the build and tests, and retest the launch shortcut before accepting updates. Bundled libraries change when a new limaboot APK is built and installed.
