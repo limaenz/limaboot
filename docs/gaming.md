@@ -1,0 +1,26 @@
+# Gaming on Android
+
+## Set up once
+
+1. Pair Nightjar with Rubylight on Windows. Open the PC in Nightjar so its library is cached. Test Desktop once. On a TV, put the TV in Game mode and run Nightjar full screen on the intended display.
+2. In limaboot → Connections, enter the paired PC name exactly. Leave **Launch title** empty for Desktop or enter an exact library title such as Steam Big Picture if your host publishes it. Leave the PC blank to open Nightjar itself.
+3. On Android 15 or newer, tap the controller icon and allow **Do Not Disturb** access for limaboot. Return to limaboot and tap **Start gaming**. If you prefer, **Play without silence** skips this access. Earlier Android releases launch Nightjar without changing interruption settings.
+
+## Play and return
+
+**Start gaming** launches the selected title. **Browse library** opens the paired library without requesting a game. **Play when ready** waits for the Windows stream port before starting. Open limaboot on the intended display first. Android and DeX decide window placement, and Nightjar owns full screen during playback. A controller count describes Android input devices, not the number of players accepted by the host.
+
+The gaming rule requests silence for notifications, calls and repeat callers, suppresses visual interruptions and allows media and alarms. It does not reject calls, disable the SIM, change headset profiles, stop other modes or override emergency alerts. Other active rules can still mute media. No notification reader, accessibility service or background polling is required.
+
+For an immediate disconnect, choose **Disconnect** in Nightjar, then switch back to limaboot in Recents and tap **Stop gaming**. This removes the limaboot rule, cancels its timeout, restores the dashboard and resumes readings. It never quits a game on Windows or switches the PC off. If you just switch apps, [Nightjar 8.1.6](https://github.com/RamazanKara/nightjar/blob/v8.1.6/app/src/main/java/com/limelight/GameBackground.java) can keep an eligible stream for two minutes. Picture in picture or a visible second window can keep it active longer. Use **Return to Nightjar** to bring the client forward.
+
+If the launcher fails, limaboot attempts to remove its rule immediately. Reopening the app checks for an existing session. A six-hour inexact alarm is a fallback for forgotten sessions. Android can delay it, and force-stop can cancel it. After reboot the app requests cleanup. If you revoke access mid-session, turn off **limaboot gaming** in Android's Modes or Do Not Disturb settings, or restore access and reopen limaboot.
+
+## Nightjar starting profile
+
+Configure these in Nightjar once. The launch shortcut does not write client preferences.
+
+- Start with 1080p, 60 fps, SDR, automatic hardware decoding, **Low latency** frame pacing and 15 Mbps on stable local Wi-Fi. Match host frame rate and display refresh. Disable frame generation, recording, picture in picture and persistent overlays for the baseline.
+- For a direct USB-C controller, avoid simultaneously pairing the same controller over Bluetooth. Connect both before launch and test each in the game. Use wired audio or HDMI for predictable audio delay. Leave microphone forwarding off unless needed.
+- On a variable remote path or a warm phone, try 720p60 at 8 Mbps first. If frame delivery is uneven, compare **Balanced** pacing. Test **Ultra low latency** only on a stable path. For 120 fps, check the encoder, phone, hub and display first. Higher rates can increase power and heat.
+- Verify with the same game and scene for 15 minutes on each display. Temporarily enable stream statistics. Compare network loss, decode time, dropped frames and battery drain. Turn statistics off after testing. Stop if Android shows a thermal warning. These are suggested starting values, not measured results.

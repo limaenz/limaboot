@@ -12,7 +12,7 @@ An Android remote for a Windows 11 and Fedora dual-boot PC. Check which system i
 
 1. [Build the app](#build-and-test) and install the [private services](docs/agents.md) on Windows and Fedora. Under **Connections**, enter each Tailscale Serve HTTPS address and its own key. Use the [offline Windows check](docs/agents.md#check-windows-while-fedora-is-offline) while Fedora is down.
 2. [Link the outlets](#link-the-outlets) for direct power readings and room selection. Enable power-on after AC restoration in firmware if you want the PC to start when an outlet turns on.
-3. For streaming, pair [Nightjar](https://github.com/RamazanKara/nightjar) with Rubylight on Windows. Enter the paired PC name to start Desktop, or leave it blank to open the library. Fedora has no gaming controls.
+3. For streaming, pair [Nightjar](https://github.com/RamazanKara/nightjar) with Rubylight on Windows. Use the [gaming setup](docs/gaming.md) for one-tap launch, interruption controls and the return flow. Fedora has no gaming controls.
 
 The OLED dashboard stacks controls in portrait and separates system actions and outlets in wide windows. A single reachable system gets its own controls. If both respond, check your addresses. If neither responds, check the phone's VPN and the desktop network. **Connect Tailscale** is offered on compatible phones without an active VPN when the PC is unreachable and startup is unavailable.
 
@@ -49,7 +49,7 @@ The debug APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`.
 
 ## Project status
 
-Experimental version 0.8.0. A Galaxy S25 FE completed Smart Life authorization, linked two outlets and displayed Fedora status and Tuya power readings. Power transitions are covered by mock tests. Live shutdown, cold start, Windows streaming and DeX controllers still need verification with this version.
+Experimental version 0.9.1. A Galaxy S25 FE completed Smart Life authorization, linked two outlets and displayed Fedora status and Tuya power readings. Power transitions are covered by mock tests. Live shutdown, cold start, Windows streaming and DeX controllers still need verification with this version.
 
 ## Contributing
 

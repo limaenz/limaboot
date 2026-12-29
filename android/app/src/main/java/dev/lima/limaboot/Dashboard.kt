@@ -47,7 +47,7 @@ fun Section(title: String, detail: String? = null) {
 }
 
 @Composable
-fun Dashboard(panel: Panel, settings: () -> Unit, play: () -> Unit) {
+fun Dashboard(panel: Panel, settings: () -> Unit, play: () -> Unit, console: () -> Unit) {
     val enabled = !panel.busy && !panel.waiting
     BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
         val wide = useColumns(maxWidth.value, maxHeight.value)
@@ -58,6 +58,10 @@ fun Dashboard(panel: Panel, settings: () -> Unit, play: () -> Unit) {
                 Glyph(Symbol.Logo, 23)
                 Text("limaboot", Modifier.weight(1f).padding(start = 10.dp), fontSize = 21.sp,
                     letterSpacing = (-.7).sp, fontWeight = FontWeight.SemiBold)
+                if (Role.WINDOWS in panel.config && panel.shutdownReview == null) {
+                    RoundControl(Symbol.Pad, "Console", enabled, console)
+                    Spacer(Modifier.width(8.dp))
+                }
                 if (panel.busy) CircularProgressIndicator(Modifier.padding(14.dp).size(20.dp), strokeWidth = 2.dp)
                 else if (!panel.waiting && (panel.config.isNotEmpty() || panel.linked))
                     RoundControl(Symbol.Refresh, "Refresh", click = panel::refresh)
@@ -142,11 +146,7 @@ private fun Status(panel: Panel, settings: () -> Unit, play: () -> Unit) {
             TextButton(panel::dismissReview, enabled = enabled) { Text("Dismiss") }
         } else if (pc != null && !panel.waiting) {
             if (pc.role == Role.WINDOWS) {
-                Button(play, Modifier.fillMaxWidth().heightIn(min = 54.dp), enabled = enabled) {
-                    Glyph(Symbol.Pad, 23, Color.Black)
-                    Spacer(Modifier.width(12.dp))
-                    Text(if (panel.hostName.isEmpty()) "Open Nightjar" else "Play on Nightjar", fontSize = 17.sp)
-                }
+                GamingButton("Start gaming", false, enabled = enabled, click = play)
             }
             if (pc.actions.isNotEmpty()) {
                 Column(Modifier.fillMaxWidth().glass()) {

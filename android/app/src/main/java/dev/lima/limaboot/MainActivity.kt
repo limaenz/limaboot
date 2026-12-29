@@ -34,6 +34,8 @@ class Panel(application: Application) : AndroidViewModel(application) {
     private val preferences = application.getSharedPreferences("display", 0)
     var hostName by mutableStateOf(preferences.getString("nightjar", "").orEmpty())
         private set
+    var gameTitle by mutableStateOf(preferences.getString("gameTitle", "").orEmpty())
+        private set
     var notice by mutableStateOf("")
     var config by mutableStateOf(runCatching { vault.load() }.getOrElse {
         notice = "Set up your connections again."
@@ -124,12 +126,16 @@ class Panel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun save(values: Map<Role, Access>, host: String): Boolean {
+    fun save(values: Map<Role, Access>, host: String, title: String): Boolean {
         if (busy || waiting) return false
         leaveDashboard()
         if (runCatching { vault.save(values) }.isFailure) return false
         hostName = host.trim()
-        preferences.edit { putString("nightjar", hostName) }
+        gameTitle = title.trim()
+        preferences.edit {
+            putString("nightjar", hostName)
+            putString("gameTitle", gameTitle)
+        }
         config = values.filterValues { it.url.isNotEmpty() }
         state = Snapshot()
         dismissReview()
@@ -283,10 +289,16 @@ class MainActivity : ComponentActivity() {
     private var foreground by mutableStateOf(false)
     private var settings by mutableStateOf(false)
 
+    private val gaming by lazy { Gaming(this) }
+    private var inGame by mutableStateOf(false)
+    private var needsCleanup by mutableStateOf(false)
+    private var console by mutableStateOf(false)
+
     override fun onResume() {
         super.onResume()
         foreground = true
-        if (!settings) panel.refresh()
+        syncGaming()
+        if (!settings && !console) panel.refresh()
     }
 
     override fun onPause() {
@@ -295,22 +307,66 @@ class MainActivity : ComponentActivity() {
         super.onPause()
     }
 
-    private fun openApp(vararg packages: String) {
-        val intent = packages.firstNotNullOfOrNull { packageManager.getLaunchIntentForPackage(it) }
-        if (intent == null || runCatching { startActivity(intent) }.isFailure)
-            panel.notice = "App unavailable in this Android profile."
+    private fun syncGaming() {
+        inGame = gaming.reconcile()
+        needsCleanup = !inGame && gaming.pending
+        if (gaming.pending) {
+            console = true
+            if (needsCleanup) panel.notice = "Restore Do Not Disturb access to finish cleanup."
+        }
     }
 
-    private fun play() {
-        if (panel.hostName.isBlank()) return openApp("com.butterpollo.client")
-        val intent = Intent(Intent.ACTION_VIEW).apply {
-            setClassName("com.butterpollo.client", "com.limelight.ShortcutTrampoline")
-            putExtra("Name", panel.hostName)
-            putExtra("AppName", "Desktop")
+    private fun toggleGaming(library: Boolean = false) {
+        if (!foreground) return
+        console = true
+        panel.leaveDashboard()
+        panel.notice = ""
+        if (!gaming.supported) return play(library)
+        if (!gaming.allowed) {
+            val intent = Intent(android.provider.Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
+            if (runCatching { startActivity(intent) }.isFailure)
+                panel.notice = "Allow Do Not Disturb access in Android settings."
+            return
         }
+        if (gaming.pending) {
+            val ended = gaming.stop()
+            syncGaming()
+            if (ended) {
+                console = false
+                panel.refresh()
+            }
+            return
+        }
+        if (!gaming.start()) {
+            syncGaming()
+            panel.notice = "Could not enable gaming. Check Do Not Disturb access."
+            return
+        }
+        inGame = true
+        play(library)
+    }
+
+    private fun play(library: Boolean = false, resume: Boolean = false) {
+        if (!foreground) return
+        val client = "com.butterpollo.client"
+        val target = streamTarget(panel.hostName, panel.gameTitle, library)
         val options = ActivityOptions.makeBasic().setLaunchDisplayId(window.decorView.display.displayId)
-        if (runCatching { startActivity(intent, options.toBundle()) }.isFailure)
-            openApp("com.butterpollo.client")
+        fun launch(intent: Intent?) = intent != null && runCatching {
+            startActivity(intent, options.toBundle())
+        }.isSuccess
+        panel.notice = ""
+        if (!resume && target != null && launch(Intent(Intent.ACTION_VIEW).apply {
+            setClassName(client, "com.limelight.ShortcutTrampoline")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            putExtra("Name", target.host)
+            if (target.libraryOnly) putExtra("LibraryOnly", true)
+            else putExtra("AppName", target.app)
+        })) return
+        if (!launch(packageManager.getLaunchIntentForPackage(client))) {
+            gaming.stop()
+            syncGaming()
+            panel.notice = "Nightjar is unavailable in this Android profile."
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -319,8 +375,8 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaterialTheme(colorScheme = stationColors) {
                 Surface(color = stationColors.background, modifier = Modifier.fillMaxSize()) {
-                    LaunchedEffect(foreground, settings) {
-                        if (foreground && !settings) {
+                    LaunchedEffect(foreground, settings, console) {
+                        if (foreground && !settings && !console) {
                             while (true) {
                                 delay(15_000)
                                 panel.refreshLive()
@@ -329,7 +385,13 @@ class MainActivity : ComponentActivity() {
                     }
                     LaunchedEffect(foreground, panel.launchDesktop) {
                         if (foreground && panel.launchDesktop && panel.consumeDesktop()) {
-                            play()
+                            toggleGaming()
+                        }
+                    }
+                    LaunchedEffect(foreground, inGame) {
+                        if (foreground && inGame) {
+                            delay(gaming.remaining())
+                            syncGaming()
                         }
                     }
                     val close = { settings = false; panel.refresh() }
@@ -339,7 +401,18 @@ class MainActivity : ComponentActivity() {
                     }
                     BackHandler(settings, close)
                     if (settings) Connections(panel, close)
-                    else Dashboard(panel, { panel.leaveDashboard(); settings = true }, ::play)
+                    else if (console) Console(window, panel, foreground, gaming.supported, gaming.allowed,
+                        inGame, needsCleanup, ::toggleGaming, { play(it, resume = inGame) }) {
+                        if (gaming.pending) moveTaskToBack(true)
+                        else {
+                            console = false
+                            panel.refresh()
+                        }
+                    } else Dashboard(panel, { panel.leaveDashboard(); settings = true }, { toggleGaming() }) {
+                        panel.leaveDashboard()
+                        panel.notice = ""
+                        console = true
+                    }
                 }
             }
         }
