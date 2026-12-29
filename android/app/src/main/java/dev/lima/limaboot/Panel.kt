@@ -1,0 +1,305 @@
+package dev.lima.limaboot
+
+import android.app.Application
+import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.os.SystemClock
+import androidx.compose.runtime.*
+import androidx.core.content.edit
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+data class Confirmation(val host: Host, val action: String, val title: String, val detail: String, val room: String,
+    val createdAt: Long = SystemClock.elapsedRealtime(), val playAfter: Boolean = false) {
+    fun validGamingAction() = when (action) {
+        "switch" -> host.role == Role.FEDORA && room.isEmpty()
+        "power_on" -> host.role == Role.PLUGS && room in rooms
+        else -> false
+    }
+
+    fun current(now: Long) = now - createdAt in 0L until 30_000L
+}
+
+internal class Panel(application: Application) : AndroidViewModel(application), DashboardPort {
+    override val configured get() = config.keys
+    override fun waitForPc() = watch()
+    private val vault = Vault(application)
+    private val preferences = application.getSharedPreferences("display", 0)
+    override var hostName by mutableStateOf(preferences.getString("nightjar", "").orEmpty())
+        private set
+    override var notice by mutableStateOf("")
+    var config by mutableStateOf(runCatching { vault.load() }.getOrElse {
+        notice = "Set up your connections again."
+        emptyMap()
+    })
+        private set
+    internal val outlets = Outlets(vault)
+    override var linked by mutableStateOf(runCatching { outlets.linked() }.getOrDefault(false))
+        private set
+    internal var ids by mutableStateOf(runCatching { outlets.mapping() }.getOrDefault(emptyMap()))
+        private set
+    override var energy by mutableStateOf(emptyMap<String, EnergyWindow>())
+        private set
+
+    override var offerVpn by mutableStateOf(false)
+        private set
+
+    private fun vpnMissing(): Boolean {
+        val app = getApplication<Application>()
+        val network = app.getSystemService(ConnectivityManager::class.java) ?: return false
+        val caps = network.getNetworkCapabilities(network.activeNetwork) ?: return false
+        return !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
+            connectIntent().resolveActivity(app.packageManager) != null
+    }
+
+    override fun connectIntent() = Intent("com.tailscale.ipn.CONNECT_VPN").setPackage("com.tailscale.ipn")
+
+    fun reloadLink() {
+        linked = outlets.linked()
+        ids = outlets.mapping()
+        energy = emptyMap()
+        state = Snapshot()
+        dismissReview()
+    }
+
+    private suspend fun read(probeStream: Boolean = false, pcOnly: Boolean = false,
+                             onHost: (Host) -> Unit = {}): Snapshot {
+        val mapping = ids
+        val result = if (pcOnly) Station.read(config - Role.PLUGS, probeStream = probeStream)
+            else Station.read(config, if (mapping.isEmpty()) null else ({ outlets.read(mapping) }), probeStream, onHost)
+        offerVpn = result.pc == null && !result.conflict && config.keys.any { it != Role.PLUGS } && vpnMissing()
+        if (pcOnly) return result
+        energy = result.hub?.takeIf { it.direct }?.plugs.orEmpty().mapNotNull { (room, plug) ->
+            val sample = plug.watts?.takeIf { plug.relay == "on" } ?: return@mapNotNull null
+            room to (energy[room]?.next(result.checkedAt, sample)
+                ?: EnergyWindow(result.checkedAt, result.checkedAt, sample))
+        }.toMap()
+        return result
+    }
+
+    override var state by mutableStateOf(Snapshot())
+        private set
+    override var busy by mutableStateOf(false)
+        private set
+    override var waiting by mutableStateOf(false)
+        private set
+    var launchDesktop by mutableStateOf(false)
+        private set
+    override var shutdownReview by mutableStateOf<ShutdownReview?>(null)
+        private set
+
+    override fun dismissReview() {
+        shutdownReview = null
+    }
+
+    override var confirmation by mutableStateOf<Confirmation?>(null)
+    private var desktopDeadline = 0L
+    private var monitor: Job? = null
+    private var backgroundRead: Job? = null
+    private var session = 0L
+
+    fun leaveDashboard() {
+        backgroundRead?.cancel()
+        if (waiting) stopWatching()
+        launchDesktop = false
+        confirmation = null
+        session++
+    }
+
+    fun refreshLive() {
+        if ((config.isEmpty() && ids.isEmpty()) || busy || waiting || confirmation != null || backgroundRead?.isActive == true) return
+        backgroundRead = viewModelScope.launch {
+            val result = read()
+            if (confirmation == null) {
+                state = result
+                if (result.pc != null && notice.startsWith("Still unreachable")) notice = ""
+            }
+        }
+    }
+
+    fun save(values: Map<Role, Access>, host: String): Boolean {
+        if (busy || waiting) return false
+        leaveDashboard()
+        if (runCatching { vault.save(values) }.isFailure) return false
+        hostName = host.trim()
+        preferences.edit {
+            putString("nightjar", hostName)
+            remove("gameTitle")
+        }
+        config = values.filterValues { it.url.isNotEmpty() }
+        state = Snapshot()
+        dismissReview()
+        refresh()
+        return true
+    }
+
+    override fun refresh() {
+        if (busy || waiting || confirmation != null) return
+        backgroundRead?.cancel()
+        busy = true
+        viewModelScope.launch {
+            try {
+                val seen = mutableListOf<Host>()
+                state = read { host ->
+                    seen.add(host.copy(actions = emptySet()))
+                    // Keep the last timestamped reading visible while the other OS times out.
+                    state = Snapshot(seen + listOfNotNull(state.hub), checkedAt = state.checkedAt)
+                }
+                notice = ""
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    override fun confirm(item: Confirmation) {
+        if (confirmation !== item) return
+        confirmation = null
+        val startSession = session
+        if (busy || waiting) return
+        backgroundRead?.cancel()
+        busy = true
+        viewModelScope.launch {
+            try {
+                val fresh = read(pcOnly = item.action == "switch")
+                state = fresh
+                if (session != startSession || !item.current(SystemClock.elapsedRealtime())) {
+                    notice = "Confirmation expired. Check the status and try again."
+                    return@launch
+                }
+                val target = if (item.action == "disconnect") {
+                    fresh.hub?.takeIf { it.direct && shutdownReview?.eligible(fresh, item.room) == true }
+                } else fresh.verifiedTarget(item.host, item.action, item.room)
+                if (target == null || (item.playAfter && !item.validGamingAction())) {
+                    notice = "Status changed. Check your PC."
+                    return@launch
+                }
+                if (item.action == "shutdown") shutdownReview = fresh.shutdownReview(false)
+                if (target.direct) {
+                    val mapping = ids
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        outlets.switch(mapping, item.room, item.action == "power_on")
+                    }
+                    delay(1200)
+                    state = read()
+                    if (item.action == "power_on" && !state.confirmedPowerOn(item.room)) {
+                        notice = "Power on unconfirmed. Check the outlet before retrying."
+                        return@launch
+                    }
+                    if (item.action == "disconnect") {
+                        if (state.hub?.plugs?.get(item.room)?.relay == "off") dismissReview()
+                        else notice = "Outlet change unconfirmed."
+                        return@launch
+                    }
+                } else Station.send(config.getValue(target.role), target, item.action, item.room)
+                notice = "Request accepted. Waiting for an update."
+                if (item.action == "shutdown") {
+                    shutdownReview = fresh.shutdownReview(true)
+                    delay(2500)
+                    state = read()
+                    notice = ""
+                } else {
+                    val goal = when (item.host.role) {
+                        Role.FEDORA -> Role.WINDOWS
+                        Role.WINDOWS -> Role.FEDORA
+                        Role.PLUGS -> null
+                    }
+                    val targetRole = goal ?: Role.WINDOWS
+                    if (session != startSession) return@launch
+                    if (targetRole in config) watch(targetRole, item.playAfter)
+                    else notice = "Request accepted. Connect the " + targetRole.title + " service to track startup."
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                notice = "Request unconfirmed. Refresh before trying again."
+                state = read()
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    override var pendingGoal by mutableStateOf<Role?>(null)
+        private set
+
+    fun stopSession(instance: String?) {
+        if (busy || waiting) return
+        backgroundRead?.cancel()
+        val token = session
+        busy = true
+        notice = "Checking Windows…"
+        viewModelScope.launch {
+            try {
+                val fresh = read(pcOnly = true)
+                state = fresh
+                val host = fresh.sessionShutdown(instance)
+                if (token != session || host == null) {
+                    notice = "Session ended. Windows could not be verified. No shutdown sent."
+                    return@launch
+                }
+                Station.send(config.getValue(Role.WINDOWS), host, "shutdown", "")
+                notice = "Windows accepted shutdown. Outlet left on."
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                notice = "Shutdown unconfirmed. Outlet left on."
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    fun watch(goal: Role? = null, play: Boolean = false) {
+        if (waiting || config.keys.none { it != Role.PLUGS }) {
+            if (!waiting) notice = "Connect a PC to monitor startup."
+            return
+        }
+        backgroundRead?.cancel()
+        pendingGoal = goal
+        val playRequested = play && goal == Role.WINDOWS
+        waiting = true
+        launchDesktop = false
+        notice = ""
+        monitor = viewModelScope.launch {
+            try {
+                val reached = kotlinx.coroutines.withTimeoutOrNull(240_000) {
+                    while (true) {
+                        val checkingStream = playRequested
+                        val result = read(probeStream = checkingStream, pcOnly = checkingStream)
+                        state = result
+                        val pc = result.pc
+                        if (pc != null && (goal == null || pc.role == goal) && (!playRequested || result.readyForDesktop())) {
+                            notice = ""
+                            desktopDeadline = SystemClock.elapsedRealtime() + 15_000
+                            launchDesktop = playRequested
+                            return@withTimeoutOrNull true
+                        }
+                        delay(6000)
+                    }
+                }
+                if (reached == null) notice = "Still unreachable. Check Wi-Fi or Tailscale."
+            } finally {
+                pendingGoal = null
+                waiting = false
+            }
+        }
+    }
+
+    override fun stopWatching() {
+        monitor?.cancel()
+        notice = ""
+    }
+
+    fun desktopStillReady() = state.readyForDesktop() &&
+        SystemClock.elapsedRealtime() <= desktopDeadline
+
+    fun consumeDesktop(): Boolean {
+        launchDesktop = false
+        return SystemClock.elapsedRealtime() <= desktopDeadline
+    }
+}

@@ -12,13 +12,13 @@ def focused_task(dump, package):
     matches = []
     for block in re.split(r"(?m)^  Display: mDisplayId=", dump)[1:]:
         display = int(block.split()[0])
-        if display == 0 or not re.search(r"mCurrentFocus=Window\{[^\n]* u0 " + re.escape(package) + "/", block):
+        if display <= 0 or not re.search(r"mCurrentFocus=Window\{[^\n]* u0 " + re.escape(package) + "/", block):
             continue
         size = re.search(r" cur=(\d+)x(\d+) ", block)
         if not size or int(size[1]) <= int(size[2]):
             continue
         for task in re.finditer(r"(?m)^ +\* Task\{\S+ #(\d+) type=standard A=\d+:" +
-                                re.escape(package) + r" U=0 .*?visible=true .*?mode=(\w+)[^\n]*\n"
+                                re.escape(package) + r" U=0 .*?visible=true visibleRequested=true .*?mode=(\w+)[^\n]*\n"
                                 r"((?: +(?:\d+ LocalInsetsSources|InsetsSource [^\n]+)\n)*)"
                                 r" +bounds=(\S+)", block):
             full = (task[2] == "fullscreen" and "type=captionBar" not in task[3]

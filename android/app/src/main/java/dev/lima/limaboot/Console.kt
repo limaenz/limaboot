@@ -33,15 +33,6 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 
-internal data class StreamTarget(val host: String, val app: String?) {
-    val libraryOnly get() = app == null
-}
-
-internal fun streamTarget(host: String, title: String, library: Boolean): StreamTarget? {
-    val name = host.trim().ifEmpty { return null }
-    return StreamTarget(name, if (library) null else title.trim().ifEmpty { "Desktop" })
-}
-
 @Composable
 internal fun controllerCount(): Int {
     val input = LocalContext.current.getSystemService(InputManager::class.java) ?: return 0
@@ -63,53 +54,33 @@ internal fun controllerCount(): Int {
 }
 
 @Composable
-internal fun Console(window: Window, panel: Panel, pads: Int, active: Boolean, supported: Boolean, allowed: Boolean,
-                     playing: Boolean, cleanup: Boolean, shutdownAvailable: Boolean, endOnly: () -> Unit, move: (Int) -> Unit, toggle: (Boolean) -> Unit,
-                     launch: (Boolean) -> Unit, close: () -> Unit) {
-    BackHandler(onBack = close)
+internal fun SessionControls(pads: Int, canResume: Boolean, canShutdown: Boolean,
+                             cleanup: Boolean, stop: () -> Unit, endOnly: () -> Unit, resume: () -> Unit) {
     val focus = remember { FocusRequester() }
-    if (active) {
-        Immersive(window)
-        LaunchedEffect(Unit) { focus.requestFocus() }
+    ConsoleFrame(pads, if (cleanup) "Restore sound" else "Gaming", "") {
+        if (cleanup) Text("Restore Do Not Disturb access to clear the gaming rule.", color = ash)
+        if (canResume && !cleanup) {
+            GamingButton("Return to Nightjar", false, Modifier.focusRequester(focus), click = resume)
+        }
+        if (canShutdown && !cleanup) {
+            OutlinedButton(endOnly, Modifier.fillMaxWidth().heightIn(min = 56.dp).padSelect(endOnly)) {
+                Text("End session and keep PC on")
+            }
+        }
+        val label = when {
+            cleanup -> "Restore access"
+            canShutdown -> "Stop gaming"
+            else -> "End session"
+        }
+        if (canResume && !cleanup) {
+            TextButton(stop, Modifier.fillMaxWidth().heightIn(min = 52.dp).padSelect(stop)) {
+                Glyph(Symbol.Power, 18)
+                Spacer(Modifier.width(10.dp))
+                Text(label)
+            }
+        } else GamingButton(label, true, Modifier.focusRequester(focus), click = stop)
     }
-    ConsoleFrame(pads, if (playing) "Gaming" else panel.gameTitle.ifBlank { "Desktop" },
-        panel.hostName, if (playing || cleanup) null else close) {
-            val monitor = if (active && !playing && !cleanup) currentDock(window.decorView, monitor = true) else null
-            if (!playing) DependencyStatus()
-            if (panel.notice.isNotEmpty()) Text(panel.notice, color = ash)
-            if (supported && !allowed) Text("Allow Do Not Disturb to silence calls and notifications. Media and alarms stay on.", color = ash)
-            val label = when {
-                !supported -> "Open Nightjar"
-                !allowed -> "Allow Do Not Disturb"
-                cleanup -> "Finish cleanup"
-                playing -> "Stop gaming"
-                else -> "Start gaming"
-            }
-            GamingButton(label, playing, Modifier.focusRequester(focus)) { toggle(false) }
-            if (playing && shutdownAvailable) {
-                Text("Stop gaming requests a Windows shutdown. The outlet stays on.", color = ash)
-                TextButton(endOnly) { Text("End session and keep PC on") }
-            }
-            if (monitor != null) {
-                OutlinedButton({ move(monitor) }, Modifier.fillMaxWidth().heightIn(min = 52.dp),
-                    enabled = !Installer.running && !panel.busy && !panel.waiting) {
-                    Glyph(Symbol.Monitor, 20)
-                    Spacer(Modifier.width(10.dp))
-                    Text("Open on connected display")
-                }
-            }
-            if (!cleanup && (playing || (supported && !allowed) || panel.hostName.isNotBlank())) {
-                OutlinedButton({
-                    if (playing || (supported && !allowed)) launch(false) else toggle(true)
-                }, Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
-                    Text(when {
-                        playing -> "Return to Nightjar"
-                        supported && !allowed -> "Play without silence"
-                        else -> "Browse library"
-                    })
-                }
-            }
-    }
+    key(canResume, cleanup) { InitialFocus(focus, pads > 0) }
 }
 
 @Composable
@@ -118,15 +89,19 @@ internal fun GamingButton(label: String, playing: Boolean, modifier: Modifier = 
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     val focused by source.collectIsFocusedAsState()
-    val scale by animateFloatAsState(if (pressed) .97f else 1f, tween(140), label = "Press")
+    val scale by animateFloatAsState(when {
+        pressed -> .97f
+        focused -> 1.012f
+        else -> 1f
+    }, tween(140), label = "Press")
     Button(click, modifier.fillMaxWidth().heightIn(min = 80.dp)
+        .then(if (enabled) Modifier.padSelect(click) else Modifier)
         .then(if (focused) Modifier.border(2.dp, Color.White, CircleShape) else Modifier)
         .padding(5.dp).graphicsLayer { scaleX = scale; scaleY = scale }, enabled = enabled, interactionSource = source) {
-        Glyph(if (playing) Symbol.Power else Symbol.Pad, 26, Color.Black)
+        val ink = if (enabled) Color.Black else ash
+        Glyph(if (playing) Symbol.Power else Symbol.Pad, 26, ink)
         Spacer(Modifier.width(12.dp))
-        AnimatedContent(label, label = "Gaming session") {
-            Text(it, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = Color.Black)
-        }
+        Text(label, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = ink)
     }
 }
 
@@ -147,18 +122,17 @@ internal fun DependencyStatus() {
 }
 
 @Composable
-private fun ConsoleFrame(pads: Int, title: String, host: String, back: (() -> Unit)?,
+private fun ConsoleFrame(pads: Int, title: String, host: String,
                          content: @Composable ColumnScope.() -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
         val wide = maxWidth >= 680.dp && maxWidth > maxHeight
         val inset = maxWidth * .06f
         val vertical = maxHeight * .05f
-        val gap = maxHeight * if (wide) .12f else .18f
+        val gap = if (maxHeight < 520.dp) 8.dp else maxHeight * .10f
         Contours(wide)
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(inset, vertical)) {
+        Column(Modifier.fillMaxSize().enterPanel().verticalScroll(rememberScrollState()).padding(inset, vertical)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (back != null) RoundControl(Symbol.Back, "Exit console", click = back)
-                else Glyph(Symbol.Logo)
+                Glyph(Symbol.Logo)
                 Spacer(Modifier.width(8.dp))
                 Text("limaboot", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
                 Glyph(Symbol.Pad, 22, ash)
@@ -184,12 +158,12 @@ private fun ConsoleFrame(pads: Int, title: String, host: String, back: (() -> Un
 internal fun Preparing(pads: Int, host: String, stage: String, cancel: () -> Unit) {
     BackHandler(onBack = cancel)
     val focus = remember { FocusRequester() }
-    ConsoleFrame(pads, "Desktop", host, null) {
+    ConsoleFrame(pads, "Desktop", host) {
         AnimatedContent(stage, label = "Startup") { Text(it, color = ash) }
         DependencyStatus()
-        OutlinedButton(cancel, Modifier.focusRequester(focus).heightIn(min = 52.dp)) { Text("Cancel") }
+        OutlinedButton(cancel, Modifier.focusRequester(focus).padSelect(cancel).heightIn(min = 52.dp)) { Text("Cancel") }
     }
-    LaunchedEffect(Unit) { focus.requestFocus() }
+    InitialFocus(focus, pads > 0)
 }
 
 @Composable

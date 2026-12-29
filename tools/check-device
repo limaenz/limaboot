@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Explicit device only. Run the isolated test target without touching the installed app.
+set -euo pipefail
+cd "$(dirname "$0")/../android"
+serial=${1:?Supply exactly one Android serial}
+device=(adb -s "$serial")
+[[ $("${device[@]}" get-state) == device ]]
+if "${device[@]}" shell pm list packages br.dev.estacao.qa | grep -q '^package:br.dev.estacao.qa'; then
+    echo "Existing QA packages found. Use a clean QA target." >&2
+    exit 1
+fi
+./gradlew :app:assembleQa :app:assembleQaAndroidTest
+installed=()
+cleanup() {
+    for package in "${installed[@]}"; do
+        "${device[@]}" uninstall "$package" || echo "Remove $package manually" >&2
+    done
+}
+trap cleanup EXIT
+"${device[@]}" install --no-incremental -t app/build/outputs/apk/qa/app-qa.apk
+installed+=(br.dev.estacao.qa)
+"${device[@]}" install --no-incremental -t app/build/outputs/apk/androidTest/qa/app-qa-androidTest.apk
+installed=(br.dev.estacao.qa.test br.dev.estacao.qa)
+result=$("${device[@]}" shell am instrument -w br.dev.estacao.qa.test/androidx.test.runner.AndroidJUnitRunner)
+printf '%s\n' "$result"
+grep -Eq '^OK \([1-9][0-9]* tests\)' <<< "$result"

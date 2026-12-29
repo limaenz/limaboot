@@ -28,8 +28,10 @@ internal fun InputDevice.asPad(): Pad? {
 }
 
 internal fun Display.dockId(): Int? = takeIf {
-    it.isValid && it.state == Display.STATE_ON && it.displayId != Display.DEFAULT_DISPLAY &&
-        it.flags and (Display.FLAG_PRESENTATION or Display.FLAG_PRIVATE) == Display.FLAG_PRESENTATION
+    supportsDock(android.os.Build.MANUFACTURER.equals("samsung", ignoreCase = true),
+        android.os.Build.VERSION.SDK_INT >= 31 && it.deviceProductInfo != null,
+        it.displayId, it.isValid && it.state == Display.STATE_ON,
+        it.flags and Display.FLAG_PRESENTATION != 0, it.flags and Display.FLAG_PRIVATE != 0)
 }?.displayId
 
 internal fun View.dockDisplay() = display?.dockId()
@@ -67,3 +69,12 @@ internal fun currentDock(view: View, monitor: Boolean = false): Int? {
     }
     return id
 }
+
+// A public presentation alone can also be a virtual display. Require an identified sink.
+internal fun supportsDock(samsung: Boolean, physicalSink: Boolean, id: Int, active: Boolean,
+                          presentation: Boolean, privateScreen: Boolean) =
+    samsung && physicalSink && id > 0 && active && presentation && !privateScreen
+
+internal fun canHandoff(requested: Int?, current: Int?, landscape: Boolean,
+                        foreground: Boolean, focused: Boolean) =
+    requested != null && requested > 0 && requested == current && landscape && foreground && focused

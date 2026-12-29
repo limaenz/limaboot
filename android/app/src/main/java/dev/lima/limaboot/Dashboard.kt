@@ -5,7 +5,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -18,11 +20,32 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import android.os.SystemClock
-import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.delay
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.time.ZoneId
+
+// The dashboard never receives credentials or a direct connection to a power service.
+internal interface DashboardPort {
+    val configured: Set<Role>
+    val state: Snapshot
+    val hostName: String
+    val linked: Boolean
+    val energy: Map<String, EnergyWindow>
+    val offerVpn: Boolean
+    val busy: Boolean
+    val waiting: Boolean
+    val pendingGoal: Role?
+    val shutdownReview: ShutdownReview?
+    var confirmation: Confirmation?
+    var notice: String
+    fun connectIntent(): android.content.Intent
+    fun refresh()
+    fun waitForPc()
+    fun stopWatching()
+    fun dismissReview()
+    fun confirm(item: Confirmation)
+}
 
 fun Modifier.glass() = clip(RoundedCornerShape(22.dp))
     .background(Color.White.copy(alpha = .055f))
@@ -47,36 +70,49 @@ fun Section(title: String, detail: String? = null) {
 }
 
 @Composable
-fun Dashboard(panel: Panel, settings: () -> Unit, play: () -> Unit, console: () -> Unit) {
-    val enabled = !panel.busy && !panel.waiting
-    BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
+internal fun Dashboard(panel: DashboardPort, dex: Boolean, pads: Int, windowed: Boolean, hint: Boolean,
+                       fullscreen: () -> Unit, settings: () -> Unit, play: (Confirmation?) -> Unit) {
+    val enabled = !panel.busy && !panel.waiting && panel.confirmation == null
+    var fit by remember(dex) { mutableStateOf(false) }
+    if (fit) {
+        DisplayFit { fit = false }
+        return
+    }
+    BoxWithConstraints(Modifier.fillMaxSize().enterPanel().safeDrawingPadding()) {
         val wide = useColumns(maxWidth.value, maxHeight.value)
-        Column(Modifier.widthIn(max = if (wide) 1024.dp else 540.dp).fillMaxSize()
-            .align(Alignment.TopCenter).padding(horizontal = if (wide) 24.dp else 20.dp)) {
-            Row(Modifier.fillMaxWidth().padding(vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                Glyph(Symbol.Logo, 23)
-                Text("limaboot", Modifier.weight(1f).padding(start = 10.dp), fontSize = 21.sp,
-                    letterSpacing = (-.7).sp, fontWeight = FontWeight.SemiBold)
-                if (Role.WINDOWS in panel.config && panel.shutdownReview == null) {
-                    RoundControl(Symbol.Pad, "Console", enabled, console)
-                    Spacer(Modifier.width(8.dp))
+        val spacious = dex && maxWidth >= 960.dp && maxHeight >= 600.dp
+        if (spacious) VantaBackdrop()
+        Column(Modifier.widthIn(max = if (spacious) 1520.dp else if (wide) 1024.dp else 540.dp)
+            .fillMaxSize().align(Alignment.TopCenter)
+            .padding(horizontal = if (spacious) 64.dp else 20.dp, vertical = if (spacious) 48.dp else 6.dp)) {
+            FlowRow(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.Center,
+                itemVerticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Glyph(Symbol.Logo, 24)
+                Text("limaboot", Modifier.weight(1f).widthIn(min = 90.dp),
+                    fontSize = 21.sp, letterSpacing = (-.7).sp, fontWeight = FontWeight.SemiBold)
+                if (dex) {
+                    if (pads > 0) Text(if (pads == 1) "1 controller" else "$pads controllers", color = ash)
+                    TextButton({ fit = true }, enabled = enabled) { Text("Check fit") }
+                    if (windowed) TextButton(fullscreen) { Text("Full screen") }
                 }
                 if (panel.busy) CircularProgressIndicator(Modifier.padding(14.dp).size(20.dp), strokeWidth = 2.dp)
-                else if (!panel.waiting && (panel.config.isNotEmpty() || panel.linked))
+                else if (enabled && (panel.configured.isNotEmpty() || panel.linked))
                     RoundControl(Symbol.Refresh, "Refresh", click = panel::refresh)
-                Spacer(Modifier.width(8.dp))
                 RoundControl(Symbol.Settings, "Connections", enabled, settings)
             }
+            if (dex && windowed && hint) Text("Choose Full screen in the DeX window menu.", color = ash)
             if (wide) {
-                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(38.dp)) {
-                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) { Status(panel, settings, play) }
+                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(if (spacious) 92.dp else 28.dp),
+                    verticalAlignment = if (spacious) Alignment.CenterVertically else Alignment.Top) {
+                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                        Status(panel, dex, spacious, settings, play)
+                    }
                     Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) { Power(panel) }
                 }
             } else {
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                    Spacer(Modifier.height(22.dp))
-                    Status(panel, settings, play)
+                    Status(panel, dex, false, settings, play)
                     Power(panel)
                 }
             }
@@ -85,7 +121,7 @@ fun Dashboard(panel: Panel, settings: () -> Unit, play: () -> Unit, console: () 
 }
 
 @Composable
-internal fun ConfirmAction(panel: Panel) {
+internal fun ConfirmAction(panel: DashboardPort) {
     panel.confirmation?.let { item ->
         val dismiss = { panel.confirmation = null }
         LaunchedEffect(item) {
@@ -95,16 +131,27 @@ internal fun ConfirmAction(panel: Panel) {
                 panel.notice = "Confirmation expired."
             }
         }
-        AlertDialog(onDismissRequest = dismiss, title = { Text(item.title) }, text = { Text(item.detail) },
-            confirmButton = { Button({ panel.confirm(item) }) {
-                Text(if (item.action == "disconnect") "PC is off · Disconnect" else "Confirm")
-            } }, dismissButton = { TextButton(dismiss) { Text("Cancel") } })
+        ConfirmDialog(item.title, item.detail,
+            if (item.action == "disconnect") "PC is off · Disconnect" else "Confirm", dismiss) {
+            panel.confirm(item)
+        }
     }
 }
 
 @Composable
+internal fun ConfirmDialog(title: String, detail: String, label: String, dismiss: () -> Unit, accept: () -> Unit) {
+    val cancel = remember { FocusRequester() }
+    AlertDialog(onDismissRequest = dismiss, modifier = Modifier.padBack(dismiss), title = { Text(title) }, text = { Text(detail) },
+        confirmButton = { Button(accept, Modifier.padSelect(accept)) { Text(label) } },
+        dismissButton = {
+            TextButton(dismiss, Modifier.focusRequester(cancel).padSelect(dismiss)) { Text("Cancel") }
+            InitialFocus(cancel, true)
+        })
+}
+
+@Composable
 private fun Action(icon: Symbol, label: String, enabled: Boolean, click: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(enabled = enabled, role = ButtonRole.Button, onClick = click)
+    Row(Modifier.fillMaxWidth().then(if (enabled) Modifier.padSelect(click) else Modifier).clickable(enabled = enabled, role = ButtonRole.Button, onClick = click)
         .heightIn(min = 64.dp).padding(horizontal = 18.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
         val color = if (enabled) Color.White else steel
@@ -114,45 +161,80 @@ private fun Action(icon: Symbol, label: String, enabled: Boolean, click: () -> U
 }
 
 @Composable
-private fun Status(panel: Panel, settings: () -> Unit, play: () -> Unit) {
+private fun Status(panel: DashboardPort, dex: Boolean, spacious: Boolean, settings: () -> Unit,
+                   play: (Confirmation?) -> Unit) {
     val state = panel.state
     val pc = state.pc
-    val enabled = !panel.busy && !panel.waiting
+    val enabled = !panel.busy && !panel.waiting && panel.confirmation == null
     val review = panel.shutdownReview
-    val noPC = panel.config.keys.none { it != Role.PLUGS }
+    val noPC = panel.configured.none { it != Role.PLUGS }
+    val route = state.startRoute()
+    var room by remember(route) { mutableStateOf<String?>(null) }
     val title = when {
         state.conflict -> "Two systems detected"
-        panel.playRequested -> "Waiting for Rubylight"
         panel.waiting -> panel.pendingGoal?.let { "Starting " + it.title } ?: "Connecting…"
         pc != null -> pc.role.title
-        noPC -> "Connect a PC"
+        noPC && !state.canStart -> "Connect a PC"
         panel.busy -> "Checking…"
         state.canStart -> "Outlets off"
         else -> "PC unreachable"
     }
     Column(Modifier.fillMaxWidth().padding(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(title, fontSize = 38.sp, lineHeight = 42.sp, letterSpacing = (-1.3).sp, fontWeight = FontWeight.Medium)
+        androidx.compose.animation.AnimatedContent(title, label = "PC state") {
+            Text(it, fontSize = if (spacious) 62.sp else 35.sp, lineHeight = if (spacious) 70.sp else 40.sp,
+                letterSpacing = (-1.3).sp, fontWeight = FontWeight.Medium)
+        }
         when {
             state.conflict -> Text("Check the addresses in Connections.", color = ash)
-            noPC -> Button(settings, enabled = enabled) { Text("Set up connections") }
-            state.canStart && !panel.waiting -> Text("Choose the outlet connected to your PC.", color = ash)
+            noPC && !state.canStart -> Button(settings, enabled = enabled) { Text("Set up connections") }
+            state.canStart && !panel.waiting -> {
+                Text("Where is the PC plugged in?", color = ash)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    rooms.forEach { id ->
+                        FilterChip(room == id, { room = id }, { Text(roomTitle(id)) },
+                            modifier = if (enabled) Modifier.padSelect { room = id } else Modifier, enabled = enabled)
+                    }
+                }
+            }
         }
-        DependencyStatus()
+        if (dex) DependencyStatus()
         if (panel.notice.isNotBlank()) Text(panel.notice, color = ash)
         state.errors.forEach { Text(it, color = ash) }
         if (panel.waiting) {
-            if (panel.pendingGoal == Role.WINDOWS && !panel.playRequested) {
-                Button(panel::queuePlay) { Text("Play when ready") }
-            }
             TextButton(panel::stopWatching) { Text("Stop waiting") }
+            return@Column
         }
         if (review != null) {
             Text(review.guidance(state))
             TextButton(panel::dismissReview, enabled = enabled) { Text("Dismiss") }
-        } else if (pc != null && !panel.waiting) {
-            if (pc.role == Role.WINDOWS) {
-                GamingButton("Start gaming", false, enabled = enabled, click = play)
+            return@Column
+        }
+        val selected = room
+        if (dex && Role.WINDOWS in panel.configured && route != StartRoute.BLOCKED && (route != StartRoute.WAIT || !panel.offerVpn)) {
+            val focus = remember { FocusRequester() }
+            val ready = enabled && (route != StartRoute.OUTLET || selected != null)
+            if (ready && panel.hostName.isNotBlank()) InitialFocus(focus, true)
+            if (panel.hostName.isBlank()) OutlinedButton(settings, enabled = enabled) { Text("Set up Nightjar") }
+            else {
+                if (route == StartRoute.WAIT) Text("Gaming will wait for Windows. Power stays unchanged.", color = ash)
+                GamingButton("Start gaming", false, Modifier.focusRequester(focus), ready) {
+                    play(when (route) {
+                        StartRoute.OUTLET -> powerRequest(requireNotNull(state.hub), requireNotNull(selected), true)
+                        StartRoute.SWITCH -> Confirmation(requireNotNull(pc), "switch", "Restart into Windows?",
+                            "Save your work in Fedora first. Nightjar will open Desktop.", "", playAfter = true)
+                        else -> null
+                    })
+                }
             }
+        }
+        if (state.canStart && state.hub != null) {
+            val power = { selected?.let { panel.confirmation = powerRequest(state.hub, it, false) }; Unit }
+            Button(power, Modifier.fillMaxWidth().heightIn(min = 56.dp)
+                .then(if (enabled && selected != null) Modifier.padSelect(power) else Modifier),
+                enabled = enabled && selected != null) {
+                Text("Power on")
+            }
+        } else if (pc != null) {
             if (pc.actions.isNotEmpty()) {
                 Column(Modifier.fillMaxWidth().glass()) {
                     if ("switch" in pc.actions) {
@@ -178,13 +260,13 @@ private fun Status(panel: Panel, settings: () -> Unit, play: () -> Unit) {
                     if (runCatching { context.startActivity(panel.connectIntent()) }.isFailure)
                         panel.notice = "Check your Tailscale connection."
                 }) { Text("Connect Tailscale") }
-            } else OutlinedButton({ panel.watch() }) { Text("Wait for PC") }
+            } else if (!dex || Role.WINDOWS !in panel.configured) OutlinedButton({ panel.waitForPc() }) { Text("Wait for PC") }
         }
     }
 }
 
 @Composable
-private fun Power(panel: Panel) {
+private fun Power(panel: DashboardPort) {
     val state = panel.state
     val hub = state.telemetry ?: return
     val zone = ZoneId.systemDefault()
@@ -218,12 +300,6 @@ private fun Power(panel: Panel) {
                             plug.energyReading(state.checkedAt, zone)?.let { Text(it, color = ash, fontSize = 14.sp) }
                         }
                     }
-                    if (state.canStart && panel.shutdownReview == null) {
-                        Button({
-                            panel.confirmation = Confirmation(hub, "power_on", "Power on · $name?",
-                                "Check that the PC is plugged in here. Windows 11 starts by default.", room)
-                        }, enabled = enabled) { Text("Power on") }
-                    }
                     if (panel.shutdownReview?.eligible(state, room) == true) {
                         OutlinedButton({
                             panel.confirmation = Confirmation(hub, "disconnect", "Disconnect $name?",
@@ -235,3 +311,9 @@ private fun Power(panel: Panel) {
         }
     }
 }
+
+
+private fun powerRequest(hub: Host, room: String, play: Boolean) =
+    Confirmation(hub, "power_on", "Power on · ${roomTitle(room)}?",
+        if (play) "Windows will start, then Nightjar will open Desktop."
+        else "Windows will start on this PC.", room, playAfter = play)

@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Local release candidate gates. No deployment, device, or live power action.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+git diff --check HEAD
+python3 -B -m unittest discover -s agent
+python3 -B -m unittest discover -s android/tools
+./android/gradlew -p android --console=plain :app:testDebugUnitTest :app:lintDebug \
+    :app:assembleRelease :app:assembleQa :app:assembleQaAndroidTest
+python3 -B tools/verify.py

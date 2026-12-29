@@ -2,17 +2,13 @@
 
 An Android remote for a Windows 11 and Fedora dual-boot PC. Check which system is running, switch operating systems, and see power readings from your Tuya plugs. Windows 11 is the normal startup target. Fedora stays dedicated to work and personal use.
 
-<p align="center">
-  <img src="docs/portrait.png" width="26%" alt="Fedora controls and outlet readings in portrait">
-  &nbsp;
-  <img src="docs/landscape.png" width="67%" alt="System controls and power readings side by side in landscape">
-</p>
+The phone uses the same controls in portrait and landscape. Gaming appears only on an eligible Samsung external display.
 
 ## Get started
 
 1. [Build the app](#build-and-test) and install the [private services](docs/agents.md) on Windows and Fedora. Under **Connections**, enter each Tailscale Serve HTTPS address and its own key. Use the [offline Windows check](docs/agents.md#check-windows-while-fedora-is-offline) while Fedora is down.
 2. [Link the outlets](#link-the-outlets) for direct power readings and room selection. Enable power-on after AC restoration in firmware if you want the PC to start when an outlet turns on.
-3. For streaming, pair [Nightjar](https://github.com/RamazanKara/nightjar) with Rubylight on Windows. Use the [gaming setup](docs/gaming.md) for one-tap launch, interruption controls and the return flow. Fedora has no gaming controls.
+3. For streaming, pair [Nightjar](https://github.com/RamazanKara/nightjar) with Rubylight on Windows. Use the [gaming setup](docs/gaming.md) for external-display launch, interruption controls and the return flow. Fedora has no gaming controls.
 
 The OLED dashboard stacks controls in portrait and separates system actions and outlets in wide windows. A single reachable system gets its own controls. If both respond, check your addresses. If neither responds, check the phone's VPN and the desktop network. **Connect Tailscale** is offered on compatible phones without an active VPN when the PC is unreachable and startup is unavailable.
 
@@ -33,7 +29,7 @@ Routine operation needs internet access to Tuya and powered, connected plugs. No
 ## Power and shutdown
 
 - **Power on** appears when both outlets report off, no PC responds and no blocking error is present. Confirm the room where the PC is plugged in. The app never cycles a live outlet. Windows 11 remains the GRUB default.
-- **Switch** and **Shut down** require confirmation and a fresh service challenge. Confirmations expire after 30 seconds or when leaving the app. While waiting for Windows, **Play when ready** checks Rubylight over the private network before opening Nightjar. Keep the dashboard visible.
+- **Switch** and **Shut down** require confirmation and a fresh service challenge. Confirmations expire after 30 seconds or when leaving the app. On the DeX display, **Start gaming** checks Rubylight before opening Desktop. Keep the dashboard visible.
 - **Shut down** leaves power connected. After an accepted request, **Disconnect outlet** is available only for the same single powered room, originally above 10 W, then at most 5 W during the 30–300 second review window, with the other outlet off, no PC response and no blocking errors. It requires a new check and separate confirmation. **Independently verify full shutdown first.** Sleep, updates, a network failure or an old cloud reading can mislead you. If unsure, leave power connected.
 
 ## Energy
@@ -47,15 +43,15 @@ The [optional Fedora monitor](docs/agents.md#energy-history) records separate hi
 Use JDK 17, Android SDK 36, and Python 3.10 or later. Set `ANDROID_HOME` or create `android/local.properties`.
 
 ```sh
-./android/gradlew -p android :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
-python3 -m unittest discover -s agent -v
+./tools/check
+./tools/check-device ANDROID_SERIAL
 ```
 
-The debug APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`. Minimum Android version is 8.0. The application ID is unchanged for in-place updates.
+The first command uses simulated power operations. The second installs temporary QA packages on the chosen unlocked Android device. Read [the quality gates](docs/quality.md) and [architecture](docs/architecture.md) before a release.
 
 ## Project status
 
-Experimental version 0.15.0. A Galaxy S25 FE completed Smart Life authorization, linked two outlets and displayed Fedora status and Tuya power readings. Power transitions are covered by mock tests. With 0.12.1 on a Galaxy S25 FE, Android reported one connected gamepad and a 1920 × 1080 DeX window on three consecutive direct launches. Live shutdown, cold start, Windows streaming and controller input during gameplay still need verification with this version.
+Experimental version 0.16.1. Automated tests cover simulated power transitions. Live Windows shutdown, cold start, HDMI reconnection and gameplay remain separate field checks.
 
 ## Contributing
 

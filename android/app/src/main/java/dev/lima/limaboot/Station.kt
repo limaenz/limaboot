@@ -91,7 +91,7 @@ data class Snapshot(val hosts: List<Host> = emptyList(), val errors: List<String
     private val computers = hosts.filter { it.role != Role.PLUGS }
     val pc = computers.singleOrNull()
     val conflict = computers.size > 1
-    val hub = hosts.find { it.role == Role.PLUGS }
+    val hub = hosts.singleOrNull { it.role == Role.PLUGS }
     val telemetry = hub ?: pc?.takeIf { it.plugs.isNotEmpty() }
     fun shutdownReview(accepted: Boolean): ShutdownReview? {
         val computer = pc ?: return null
@@ -104,7 +104,7 @@ data class Snapshot(val hosts: List<Host> = emptyList(), val errors: List<String
             }
         } else null
         val loaded = hub?.direct == true && rooms.any {
-            roomTitle(it) == room && (relays[it]?.watts ?: 0.0) > 10.0
+            roomTitle(it) == room && relays[it]?.watts?.let { watts -> watts.isFinite() && watts > 10.0 } == true
         }
         return ShutdownReview(computer.role, room, accepted, checkedAt, loaded)
     }
@@ -122,11 +122,12 @@ data class Snapshot(val hosts: List<Host> = emptyList(), val errors: List<String
     }
 
     val canStart = computers.isEmpty() && errors.isEmpty() && hub != null && "power_on" in hub.actions &&
-        hub.plugs.size == 2 && hub.plugs.values.all { it.relay == "off" }
+        hub.plugs.keys == rooms.toSet() && hub.plugs.values.all { it.relay == "off" }
 }
 
 fun parseHost(role: Role, raw: JSONObject): Host {
     require(raw.getString("role") == role.id)
+    require(raw.getString("instance").isNotBlank())
     val actions = raw.getJSONArray("actions")
     val plugs = if (role == Role.PLUGS || raw.has("plugs")) {
         listOf("living_room", "office").associateWith { room ->
@@ -136,7 +137,9 @@ fun parseHost(role: Role, raw: JSONObject): Host {
         }
     } else emptyMap()
     val token = raw.optString("challenge").takeIf { it.matches(Regex("[a-f0-9]{32}")) }
-    val allowed = if (token != null) (0 until actions.length()).map { actions.getString(it) }.toSet() else emptySet()
+    val supported = if (role == Role.PLUGS) setOf("power_on") else setOf("shutdown", "switch")
+    val allowed = if (token != null) (0 until actions.length()).map { actions.getString(it) }.intersect(supported)
+        else emptySet()
     return Host(role, raw.getString("instance"), allowed, raw.optBoolean("streamPort"), plugs, token, token == null && actions.length() > 0)
 }
 
@@ -221,12 +224,18 @@ object Station {
         Snapshot(hosts, errors + warnings + hosts.filter { it.needsUpdate }.map { it.role.title + " · Update service for controls" })
     }
 
-    suspend fun send(access: Access, host: Host, action: String, room: String) = withContext(Dispatchers.IO) {
-        require(action in host.actions)
+    internal fun command(host: Host, action: String, room: String): JSONObject {
+        require(action in host.actions && !host.direct)
+        require(if (host.role == Role.PLUGS) action == "power_on" && room in rooms
+                else action in setOf("shutdown", "switch"))
         val body = JSONObject().put("instance", host.instance).put("action", action)
             .put("challenge", requireNotNull(host.challenge))
         if (action == "power_on") body.put("room", room)
-        check(request(access, body).getBoolean("accepted"))
+        return body
+    }
+
+    suspend fun send(access: Access, host: Host, action: String, room: String) = withContext(Dispatchers.IO) {
+        check(request(access, command(host, action, room)).getBoolean("accepted"))
     }
 }
 
@@ -246,3 +255,7 @@ internal fun Snapshot.startRoute(): StartRoute = when {
     errors.isEmpty() -> StartRoute.WAIT
     else -> StartRoute.BLOCKED
 }
+
+internal fun Snapshot.confirmedPowerOn(room: String) =
+    !conflict && room in rooms && hub?.direct == true && hub.plugs.keys == rooms.toSet() &&
+        rooms.all { hub.plugs[it]?.relay == if (it == room) "on" else "off" }

@@ -22,3 +22,11 @@ class PlacementTest(unittest.TestCase):
                      DUMP + DUMP, DUMP.replace("1920x1080", "1080x1920")):
             with self.assertRaises(ValueError):
                 focused_task(dump, APP)
+
+    def test_ambiguous_and_incomplete_dumps_are_rejected(self):
+        for dump in (DUMP.replace(" u0 ", " u10 "), DUMP.replace("visible=true", "visible=false"),
+                     DUMP.replace("cur=", "old="), DUMP.replace("bounds=", "unknown="),
+                     DUMP.replace("U=0", "U=1"), DUMP.replace("type=standard", "type=home"),
+                     DUMP.replace("Id=42", "Id=-1"), DUMP.replace("visibleRequested=true", "visibleRequested=false")):
+            with self.subTest(dump=dump), self.assertRaises(ValueError):
+                focused_task(dump, APP)

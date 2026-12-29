@@ -12,22 +12,21 @@ class ConsoleTest {
         assertFalse(sessionLive(-1, 0))
     }
 
-    @Test fun unpairedOpensClientWithoutHostExtras() {
-        assertNull(streamTarget(" ", "Steam", false))
-        assertNull(streamTarget("", "", true))
-    }
-
-    @Test fun existingPairingDefaultsToDesktop() {
-        assertEquals(StreamTarget("pc", "Desktop"), streamTarget(" pc ", " ", false))
-    }
-
-    @Test fun matchingIsCaseSensitiveAndPreservesInternalSpaces() {
-        assertEquals(StreamTarget("PC", "Steam Big Picture"), streamTarget("PC", " Steam Big Picture ", false))
-    }
-
-    @Test fun browsingNeverRequestsAnApp() {
-        val target = requireNotNull(streamTarget("pc", "Steam", true))
-        assertTrue(target.libraryOnly)
-        assertNull(target.app)
+    @Test fun heldButtonsAndMultipleControllersCannotDoubleActivate() {
+        val latch = ButtonLatch()
+        assertFalse(latch.release(1, false))
+        latch.press(1, 0)
+        repeat(100) { latch.press(1, it + 1) }
+        latch.press(2, 0)
+        assertFalse(latch.release(2, false))
+        assertTrue(latch.release(1, false))
+        assertFalse(latch.release(1, false))
+        latch.press(2, 0)
+        latch.reset()
+        assertFalse(latch.release(2, false))
+        latch.press(2, 0)
+        assertFalse(latch.release(2, true))
+        latch.press(1, 4)
+        assertFalse(latch.release(1, false))
     }
 }

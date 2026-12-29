@@ -1,0 +1,81 @@
+package dev.lima.limaboot
+
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.*
+import androidx.compose.foundation.interaction.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+// Record the artwork once per window size. Only controls animate on focus.
+@Composable
+internal fun VantaBackdrop() {
+    Spacer(Modifier.fillMaxSize().graphicsLayer().drawWithCache {
+        val w = size.width
+        val h = size.height
+        val lines = List(8) { Path() }
+        repeat(80) { index ->
+            val t = index / 79f
+            with(lines[index / 10]) {
+                moveTo(w * (.49f + .6f * t), h * 1.07f)
+                cubicTo(w * (.96f - .33f * t), h * (.62f + .45f * t),
+                    w * (.41f + .52f * t), h * (.35f - .45f * t),
+                    w * (1.04f + .12f * t), h * (.07f + .68f * t))
+            }
+        }
+        val light = Brush.linearGradient(
+            0f to Color.Transparent, .35f to Color(0xFF353535),
+            .53f to Color(0xFFDBDBDB), .68f to Color(0xFF515151), 1f to Color.Transparent,
+            start = Offset(.56f * w, h), end = Offset(w, .06f * h))
+        val stroke = Stroke((w / 1550f).coerceIn(.85f, 2.5f))
+        onDrawBehind {
+            lines.forEachIndexed { i, path ->
+                drawPath(path, light, alpha = .16f + .78f * (1f - i / 8f), style = stroke)
+            }
+        }
+    })
+}
+
+// Draw against the actual app surface, including the edges normally reserved for safe content.
+@Composable
+internal fun DisplayFit(close: () -> Unit) {
+    androidx.activity.compose.BackHandler(onBack = close)
+    val focus = remember { FocusRequester() }
+    var pixels by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+    Box(Modifier.fillMaxSize().background(Color.Black).onSizeChanged { pixels = it },
+        contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val width = size.width
+            val height = size.height
+            val stroke = Stroke(2f)
+            for (fraction in listOf(0f, .025f, .05f)) {
+                val inset = Offset(width * fraction + 1f, height * fraction + 1f)
+                drawRect(if (fraction == 0f) Color.White else ash, inset,
+                    androidx.compose.ui.geometry.Size(width - 2 * inset.x, height - 2 * inset.y), style = stroke)
+            }
+            drawCircle(ash, size.minDimension * .39f, style = stroke)
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("${pixels.width} × ${pixels.height}", fontSize = 28.sp, fontWeight = FontWeight.Medium)
+            Text("Check all four edges and the circle", color = ash)
+            androidx.compose.material3.Button(close, Modifier.focusRequester(focus)) { Text("Done") }
+        }
+    }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+}

@@ -15,10 +15,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 @Composable
-fun Connections(panel: Panel, close: () -> Unit, enableUpdates: () -> Unit) {
+internal fun Connections(panel: Panel, close: () -> Unit, enableUpdates: () -> Unit) {
     var values by remember { mutableStateOf(panel.config) }
     var host by remember { mutableStateOf(panel.hostName) }
-    var title by remember { mutableStateOf(panel.gameTitle) }
     var expanded by remember { mutableStateOf<Role?>(null) }
     var error by remember { mutableStateOf("") }
     BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().imePadding(), contentAlignment = Alignment.TopCenter) {
@@ -59,7 +58,7 @@ fun Connections(panel: Panel, close: () -> Unit, enableUpdates: () -> Unit) {
         val pairing = remember(panel) { movableContentOf { Pairing(panel) } }
         val shortcuts: @Composable ColumnScope.() -> Unit = {
             pairing()
-            Section("NIGHTJAR")
+            Section("DEX GAMING")
             val context = androidx.compose.ui.platform.LocalContext.current
             DependencyStatus()
             if (!Installer.running && !context.managesClient()) {
@@ -67,10 +66,7 @@ fun Connections(panel: Panel, close: () -> Unit, enableUpdates: () -> Unit) {
             }
             OutlinedTextField(host, { host = it.take(128) }, Modifier.fillMaxWidth(),
                 label = { Text("Paired PC name") }, singleLine = true,
-                supportingText = { Text("Leave blank to open the library.") })
-            if (host.isNotBlank()) OutlinedTextField(title, { title = it.take(128) }, Modifier.fillMaxWidth(),
-                label = { Text("Launch title") }, placeholder = { Text("Desktop") }, singleLine = true,
-                supportingText = { Text("Exact Nightjar library name. Defaults to Desktop.") })
+                supportingText = { Text("Use the PC name paired in Nightjar.") })
             if (error.isNotBlank()) Text(error)
             Button({
                 val invalid = values.entries.firstOrNull { !it.value.valid() }
@@ -79,7 +75,7 @@ fun Connections(panel: Panel, close: () -> Unit, enableUpdates: () -> Unit) {
                         expanded = invalid.key
                         error = "Check the URL and key for " + invalid.key.title + "."
                     }
-                    panel.save(values, host, if (host.isBlank()) "" else title) -> close()
+                    panel.save(values, host) -> close()
                     else -> error = "Could not save keys."
                 }
             }, Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text("Save and connect", fontSize = 16.sp) }

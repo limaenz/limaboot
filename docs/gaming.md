@@ -3,8 +3,8 @@
 ## Set up once
 
 1. Pair Nightjar with Rubylight on Windows. Open the PC in Nightjar so its library is cached. Test Desktop once. On a TV, put the TV in Game mode and run Nightjar full screen on the intended display.
-2. In limaboot → Connections, enter the paired PC name exactly. Leave **Launch title** empty for Desktop or enter an exact library title such as Steam Big Picture if your host publishes it. Leave the PC blank to open Nightjar itself.
-3. On Android 15 or newer, tap the controller icon and allow **Do Not Disturb** access for limaboot. Return to limaboot and tap **Start gaming**. If you prefer, **Play without silence** skips this access. Earlier Android releases launch Nightjar without changing interruption settings.
+2. Enter the exact paired PC name in **Connections**. The streaming target is always Desktop. Only the external landscape dashboard offers gaming. Rotating the phone keeps the regular PC controls.
+3. Allow **Do Not Disturb** access when prompted on the first start. Return to the external dashboard and select **Start gaming** again. Android 15 or later is required for the interruption rule.
 
 ## DeX auto-start
 
@@ -12,11 +12,17 @@ On Samsung phones, create a routine with **Samsung DeX → Started** and **Open 
 
 Select **Start gaming**. With both outlets off, select the connected room and confirm power first. With Fedora active, confirm the restart after saving work. With an energized outlet and an unreachable computer, the app only waits. It never cycles the relay. Once Windows and Rubylight respond, limaboot requests **Desktop** on the same display. Cancel stops monitoring. It cannot undo an accepted power command.
 
-With one active public presentation display, open Console on the phone and select **Open on connected display**. This moves the dashboard to the monitor. The app requests the current display bounds on Android 11 and later. Earlier versions use the default window bounds. Android, DeX and the client can override placement or restore a previous window. The stream uses the client’s own video settings. A PC that only works by LAN address may still need the manual launcher if its private service is unavailable.
+The app requires a Samsung device, an active, public secondary presentation display with hardware product information, and a landscape window. This is a conservative check. Android does not provide a portable guarantee of DeX mode. Some adapters omit product information. In that case only PC controls appear. Use extended DeX and a single connected screen.
+
+## Controller navigation
+
+Use the D-pad to move, A to choose a focused action and B to go back in limaboot. The app handles these keys only in its own window. The confirmation dialog starts on Cancel. Leaving preparation cancels further monitoring, even when an already accepted power request is still running.
+
+After leaving Nightjar, return to limaboot. The active session puts **Return to Nightjar** first, then **End session and keep PC on** and **Stop gaming**. After HDMI loss only session cleanup and the shutdown choice remain. The app never captures the Guide key or reroutes input from a running stream.
 
 ## Play and return
 
-In the phone console, **Start gaming** launches the selected title. **Browse library** opens the paired library without requesting a game. **Play when ready** waits for the Windows stream port before starting. Open limaboot on the intended display first. Android and DeX decide window placement, and Nightjar owns full screen during playback. A controller count describes Android input devices, not the number of players accepted by the host.
+Android and DeX decide window placement. Nightjar owns full screen during playback. A controller count describes Android input devices. Actual player limits depend on the game.
 
 The gaming rule requests silence for notifications, calls and repeat callers, suppresses visual interruptions and allows media and alarms. It does not reject calls, disable the SIM, change headset profiles, stop other modes or override emergency alerts. Other active rules can still mute media. No notification reader, accessibility service or background polling is required.
 
