@@ -46,19 +46,25 @@ None of these is needed for 1080p60 gaming. Leave automatic relaunch off so unre
 
 ## Full screen
 
-1. **By hand:** use the [full-screen icon](https://www.samsung.com/us/support/answer/ANS10002880/) at the top right of the window. Maximize is a separate control. One UI 9 also has a DeX auto-hide option for the status bar and taskbar, as noted in [dex.md](dex.md#keep-one-desktop).
-2. **From limaboot:** [`requestFullscreenMode`](https://developer.android.com/reference/android/app/Activity#requestFullscreenMode(int,%20android.os.OutcomeReceiver%3Cjava.lang.Void,java.lang.Throwable%3E)) (API 34+) requires the top activity on the focused display and says the request should respond to user input. The system can reject it. One UI 9 on the S25 FE [always refuses it](#fullscreen-procedure). The [current code](../android/app/src/main/java/dev/lima/limaboot/MainActivity.kt) still asks on window focus for other builds. If the caption is still there a second later, it points to the window icon.
-3. **At launch:** [`setLaunchDisplayId` and `setLaunchBounds`](https://developer.android.com/reference/android/app/ActivityOptions) choose the display and window size. Bounds that fill the display do not remove the caption bar.
+DeX on One UI 9 opens apps in windows on an external display. limaboot handles its own window and the player's separately:
+
+1. **limaboot:** the activity is declared with `resizeableActivity="false"` and the `com.samsung.android.multiwindow.nonresizeable` marker. One UI 9 opens a task with both in full screen and draws no caption. Neither is enough alone. If DeX still gives it a window, limaboot moves its own task out when it gains focus.
+2. **Nightjar's player:** the player starts in a new task that limaboot cannot configure. DeX rejects launch bounds that match the display and ignores a full-screen launch mode. With the [one-time setup](dex.md#display-and-interaction), [limaboot](../android/app/src/main/java/dev/lima/limaboot/Placement.kt) looks for the player on the selected display and asks SystemUI to move that task out of the desktop. It checks the result, tries at most five times and stops after about 30 seconds.
+3. **By hand:** the [full-screen icon](https://www.samsung.com/us/support/answer/ANS10002880/) at the top right of a window still works. Maximize is a separate control and keeps the caption.
+
+`DUMP` and `PACKAGE_USAGE_STATS` are development permissions. Android never shows a prompt for them. They let an app read system diagnostics, so the code only asks for the Nightjar package and only moves the player activity. It never reads other apps, starts a service or changes system settings. The shell command is not a public API, and a One UI update can remove it. In that case the player opens in a window as before, and the activity report says so.
+
+[`requestFullscreenMode`](https://developer.android.com/reference/android/app/Activity#requestFullscreenMode(int,%20android.os.OutcomeReceiver%3Cjava.lang.Void,java.lang.Throwable%3E)) was removed from the app. One UI 9 on the S25 FE refused every request.
 
 [Hiding system bars](https://developer.android.com/develop/adaptive-apps/guides/support-desktop-windowing) does not remove the header in desktop windowing. A transparent caption only lets the app draw behind it, and the window buttons remain. AOSP's [desktop-first mode](https://source.android.com/docs/core/display/desktop-windowing) opens apps in windows by default, but Samsung may differ.
 
 Samsung's [DeX manifest hints](https://developer.samsung.com/samsung-dex/modify-optional.html) predate the redesign:
 
 - `com.samsung.android.dex.launchwidth` and `launchheight` are marked deprecated since Android O. Do not add them.
-- `com.samsung.android.sdk.multiwindow.deXLaunchWidth` and `deXLaunchHeight`, already used here, are documented as maximum window sizes. Their effect on One UI 9 is unverified.
+- `com.samsung.android.sdk.multiwindow.deXLaunchWidth` and `deXLaunchHeight` are documented as maximum window sizes. They had no useful effect on One UI 9 and were removed.
 - `com.samsung.android.dex.transient_bar_delay` delays the hover bar in full screen. It is a low-risk experiment for limaboot's own activity and cannot affect Nightjar. One UI 9 support is unverified.
 
-limaboot cannot call the full-screen API for Nightjar. Launch options are requests, and Nightjar's own activity controls its window.
+Launch options are requests. Nightjar's own activity controls its window.
 
 ## Keyboard
 
@@ -89,14 +95,14 @@ The TV's Android compositor reported 3840 × 2160 at 60 Hz. The phone saw only 1
 
 ### Fullscreen procedure
 
-A freeform task with 1920 × 1080 bounds kept a 40 px caption despite immersive flags. Select the full-screen icon at the top right of the window.
+A freeform task with 1920 × 1080 bounds kept a 40 px caption despite immersive flags. These notes describe the builds before 0.22.0.
 
 On December 29, 2026 this was checked on the S25 FE with limaboot 0.20.0 and 0.21.0:
 
 - `requestFullscreenMode` was refused on every attempt, and the app received no callback. Launching with a fullscreen windowing mode also opened a freeform window.
 - The window icon removed the caption and filled 1920 × 1080 without a developer tool. Android calls this state immersive. The task stays freeform and still reports multi-window mode, so limaboot reads the caption inset instead.
-- The state survived opening Nightjar and returning to the same limaboot window. An in-place app update kept it in two of three trials. A force-stop ended it. Persistence after closing the window normally was not established.
-- Nightjar's PC list opened in a separate window with its own caption and icon. Its player activity is declared `singleTask`, so it is expected to use its own window as well. That needs a real stream to confirm.
+- With that icon, the state survived opening Nightjar and returning to the same limaboot window. An in-place app update kept it in two of three trials. A force-stop ended it. Persistence after closing the window normally was not established.
+- Nightjar's PC list opened in a separate window with its own caption and icon. Its player activity is declared `singleTask`, so it is expected to use its own window as well. The owner's session later confirmed it: the stream played in a small window over limaboot.
 
 [Android Authority](https://www.androidauthority.com/samsung-dex-one-ui-8-full-screen-3582164/) documented a long press on Maximize after maximizing in One UI 8. [Samsung Community](https://eu.community.samsung.com/t5/mobile-apps-services/help-with-new-dex-in-one-ui-8/m-p/13305735) discusses the same symptoms. Menu paths and [keyboard shortcuts](https://www.reddit.com/r/SamsungDex/comments/1r0m7lp/) vary by build.
 
@@ -109,7 +115,7 @@ python3 android/tools/dex_fullscreen.py "$PHONE_SERIAL" br.dev.estacao --apply
 python3 android/tools/dex_fullscreen.py "$PHONE_SERIAL" com.butterpollo.client --apply
 ```
 
-This is a one-shot developer tool. It checks shell support and task identity before moving a single freeform task, then verifies geometry and caption state. It never starts apps or runs a resident service. Shell support and dump formats can change. The APK does not hold shell permissions. Without ADB the app requests fullscreen for its own window and leaves Samsung's controls available. Forcing another app's placement silently after every launch is outside this design.
+This is a one-shot developer tool. It checks shell support and task identity before moving a single freeform task, then verifies geometry and caption state. It never starts apps or runs a resident service. Shell support and dump formats can change. Daily use does not need it. It remains useful to inspect placement after a system update.
 
 ## Community approaches evaluated
 

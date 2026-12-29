@@ -22,7 +22,14 @@ Use one desktop with auto-hide for status bar and taskbar, HDMI audio and the [S
 
 The phone and monitor share one power dashboard. A narrow window stacks the PC and outlet sections. A wide window uses two columns. The DeX dashboard adds the Desktop action. Open the monitor icon for **Display and controls**. It shows the output mode and nominal refresh rate, safe area in window pixels, detected controller count and a local session report. The output refresh rate is independent of decoded game FPS. **Check fit** draws a white edge, 2.5% and 5% inset guides and a circle. Missing edges can indicate cropping. A stretched circle suggests nonuniform scaling. A 1920 × 1080 task may still have a desktop caption.
 
-If a title bar remains, limaboot shows the full-screen icon to select at the top right of its window. One selection lasts while the window stays open, including a visit to Nightjar. Nightjar opens in its own window and may need the same selection once. [Placement diagnostics](dex-platform.md#field-notes-and-reproducible-checks) distinguish full bounds from a fullscreen task. The optional development helper is not part of the daily flow. Recheck after reconnection.
+limaboot opens in full screen without a title bar. Nightjar's player needs a one-time setup from a computer with an authorized ADB connection:
+
+```sh
+adb shell pm grant br.dev.estacao android.permission.DUMP
+adb shell pm grant br.dev.estacao android.permission.PACKAGE_USAGE_STATS
+```
+
+After that, limaboot moves the player out of its window each time it starts or resumes a session. The setup survives app updates and restarts. Uninstalling limaboot removes it, and `adb shell pm revoke` with the same names undoes it. Without it, Connections says so and the startup screen points to the full-screen icon at the top right of the Nightjar window. [How it works](dex-platform.md#full-screen) explains the limits.
 
 ## Match the TV and stream
 
