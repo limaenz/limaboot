@@ -157,8 +157,10 @@ internal class Panel(application: Application) : AndroidViewModel(application), 
         return true
     }
 
-    private fun note(event: Milestone, watts: Double? = null) =
-        SessionReport.record(getApplication(), event, watts)
+    // A failed diagnostic write must never interrupt a power sequence.
+    private fun note(event: Milestone, watts: Double? = null) {
+        runCatching { SessionReport.record(getApplication(), event, watts) }
+    }
 
     private fun publish(result: Snapshot) {
         state = result
