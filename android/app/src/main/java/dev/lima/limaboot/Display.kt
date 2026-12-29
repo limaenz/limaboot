@@ -81,8 +81,8 @@ internal fun DisplayFit(close: () -> Unit) {
 }
 
 @Composable
-internal fun DisplayMenu(width: Int, height: Int, pads: Int, windowed: Boolean,
-                         close: () -> Unit, fit: () -> Unit, fullscreen: () -> Unit) {
+internal fun DisplayMenu(width: Int, height: Int, pads: Int,
+                         close: () -> Unit, fit: () -> Unit) {
     androidx.activity.compose.BackHandler(onBack = close)
     val focus = remember { FocusRequester() }
     val view = androidx.compose.ui.platform.LocalView.current
@@ -101,9 +101,6 @@ internal fun DisplayMenu(width: Int, height: Int, pads: Int, windowed: Boolean,
             androidx.compose.material3.OutlinedButton(fit, check.focusRequester(focus).padSelect(fit)) {
                 Text("Check fit")
             }
-            if (windowed) androidx.compose.material3.OutlinedButton(fullscreen, check.padSelect(fullscreen)) {
-                Text("Full screen")
-            }
             Section("CONTROLLERS", "$pads connected")
             Text("Use the D-pad to move, A to select and B to go back.", color = ash)
             Text("To leave a stream, press Start + Back + LB + RB, then choose Leave.", color = ash)
@@ -120,9 +117,6 @@ internal fun ActivityReport() {
     var events by remember { mutableStateOf(SessionReport.lines(context)) }
     if (events.isEmpty()) return
     Section("ACTIVITY")
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        events.forEach { Text(it, color = ash, fontSize = 14.sp) }
-    }
     val copy = {
         context.getSystemService(android.content.ClipboardManager::class.java)
             ?.setPrimaryClip(android.content.ClipData.newPlainText("limaboot activity", events.joinToString("\n")))
@@ -132,6 +126,10 @@ internal fun ActivityReport() {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         androidx.compose.material3.OutlinedButton(copy, Modifier.padSelect(copy)) { Text("Copy report") }
         androidx.compose.material3.TextButton(clear, Modifier.padSelect(clear)) { Text("Clear report") }
+    }
+    // Controls stay reachable above a long list. The copy keeps chronological order.
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        events.asReversed().forEach { Text(it, color = ash, fontSize = 14.sp) }
     }
 }
 

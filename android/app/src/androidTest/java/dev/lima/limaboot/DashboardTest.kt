@@ -47,12 +47,12 @@ class DashboardTest {
     private var width by mutableIntStateOf(360)
     private var height by mutableIntStateOf(740)
 
-    private fun render(hint: Boolean = false) {
+    private fun render(windowed: Boolean = false) {
         ui.setContent {
             MaterialTheme(colorScheme = stationColors) {
                 CompositionLocalProvider(LocalDensity provides Density(1f, 1f)) {
                     Box(Modifier.requiredSize(width.dp, height.dp)) {
-                        Dashboard(panel, external, 1, false, hint, {}, {}) {
+                        Dashboard(panel, external, 1, windowed, {}) {
                             starts++
                             panel.confirmation = it
                         }
@@ -121,9 +121,19 @@ class DashboardTest {
         assertTrue(SessionReport.lines(context).isEmpty())
     }
 
+    @Test fun preparingExplainsTheNightjarWindowOnlyOnDesktop() {
+        var desktop by mutableStateOf(true)
+        ui.setContent {
+            MaterialTheme(colorScheme = stationColors) { Preparing(1, "PC", "Waiting for Windows…", desktop) {} }
+        }
+        ui.onNodeWithText("If Nightjar opens in a window, select").assertExists()
+        ui.runOnIdle { desktop = false }
+        ui.onNodeWithText("If Nightjar opens in a window, select").assertDoesNotExist()
+    }
+
     @Test fun windowedDexPointsToTheWindowButton() {
         external = true
-        render(hint = true)
+        render(windowed = true)
         ui.onNodeWithText("For full screen, select").assertIsDisplayed()
         ui.onNodeWithText("at the top right.").assertIsDisplayed()
         ui.runOnIdle { external = false }

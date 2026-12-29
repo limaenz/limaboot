@@ -53,8 +53,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private var fullscreenDisplay: Int? = null
-    // Some DeX builds refuse the request and leave only the window's own button.
-    private var fullscreenDenied by mutableStateOf(false)
+    // One UI 9 refuses the request without calling back. A caption that outlives it is the answer.
+    private var windowed by mutableStateOf(false)
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
@@ -81,9 +81,9 @@ class MainActivity : ComponentActivity() {
         runCatching {
             requestFullscreenMode(FULLSCREEN_MODE_REQUEST_ENTER, object : android.os.OutcomeReceiver<Void?, Throwable> {
                 override fun onResult(result: Void?) = Unit
-                override fun onError(error: Throwable) = runOnUiThread { fullscreenDenied = true }
+                override fun onError(error: Throwable) = Unit
             })
-        }.onFailure { fullscreenDenied = true }
+        }
     }
 
     private fun holdingBoot() = flow.holdingBoot(window.decorView.dockDisplay(),
@@ -278,6 +278,10 @@ class MainActivity : ComponentActivity() {
                     val external = tv && focused
                     // DeX reports a borderless window as multi-window too. Only the caption tells them apart.
                     val caption = tv && WindowInsets.captionBar.getTop(LocalDensity.current) > 0
+                    LaunchedEffect(caption, focused) {
+                        if (caption && focused) delay(1_000)
+                        if (focused) windowed = caption
+                    }
                     val monitor = if (foreground && displayId == null) currentDock(window.decorView, monitor = true) else null
                     LaunchedEffect(monitor, focused, panel.busy, panel.waiting, Installer.running, settings, console) {
                         if (monitor != null && focused && !settings && !needsCleanup && !stopping &&
@@ -365,7 +369,7 @@ class MainActivity : ComponentActivity() {
                     if (tv) Immersive(window)
                     if (settings) Connections(panel, close, ::enableUpdates)
                     else if ((dockRequested && panel.confirmation == null) || pendingPlay) {
-                        Preparing(pads, panel.hostName, windowed = fullscreenDenied, stage = when {
+                        Preparing(pads, panel.hostName, desktop = tv && isInMultiWindowMode, stage = when {
                             panel.busy -> panel.notice.ifBlank { "Verifying request…" }
                             panel.launchDesktop && !focused -> "Windows is ready. Select this window to continue."
                             pendingPlay -> "Preparing Nightjar…"
@@ -394,7 +398,7 @@ class MainActivity : ComponentActivity() {
                                 } else sessionMessage = "Check the official Nightjar installation."
                             }
                         }
-                    } else Dashboard(panel, tv, pads, caption && !fullscreenDenied, caption && fullscreenDenied, ::enterFullscreen, {
+                    } else Dashboard(panel, tv, pads, windowed, {
                         panel.leaveDashboard()
                         settings = true
                     }) { request ->

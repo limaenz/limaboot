@@ -156,14 +156,15 @@ private fun ConsoleFrame(pads: Int, title: String, host: String,
 }
 
 @Composable
-internal fun Preparing(pads: Int, host: String, stage: String, windowed: Boolean = false, cancel: () -> Unit) {
+internal fun Preparing(pads: Int, host: String, stage: String, desktop: Boolean = false, cancel: () -> Unit) {
     BackHandler(onBack = cancel)
     val focus = remember { FocusRequester() }
     ConsoleFrame(pads, "Desktop", host) {
         LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 6.dp))
         AnimatedContent(stage, label = "Startup") { Text(it, color = ash) }
         DependencyStatus()
-        if (windowed) ExpandHint("If Nightjar opens in a window, select")
+        // Nightjar gets its own desktop window, even when this one is already borderless.
+        if (desktop) ExpandHint("If Nightjar opens in a window, select")
         OutlinedButton(cancel, Modifier.focusRequester(focus).padSelect(cancel).heightIn(min = 52.dp)) { Text("Cancel") }
     }
     InitialFocus(focus, pads > 0)

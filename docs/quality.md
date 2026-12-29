@@ -69,6 +69,16 @@ The installed signing certificate matched. An in-place update from 0.19.0 (23) t
 
 The expanded QA run passed 19 tests in 21.474 seconds on the same S25 FE. ActivityLifecycleTest used two MainActivity instances in the QA package. It observed pause, stop and resume, verified that confirmation did not survive pause and checked that another panel refused a simulated restart while the test held the shared command lock. After release, an unconfigured fresh read rejected the request. Lock contention was simulated, not a concurrent pair of network writes. Both QA packages were removed. Offline preflight fixtures rejected an off or unknown internal display and a locked or unknown keyguard even with the external display on.
 
+### 0.21.0
+
+The host gate passed 75 JVM tests, the Python agent and placement suites and the PowerShell checks. Lint reported 11 advisories and no errors. The unsigned release measured 1,409,191 bytes. All 21 instrumented tests passed on the S25 FE in 24.224 seconds, and the QA packages were removed.
+
+The release updated 0.20.0 (24) to 0.21.0 (25) in place with the same certificate and no cleared data. On the 1920 × 1080 TV display, a capture showed Fedora, both outlet states, the live watts and Start gaming with initial focus. With a 40 px caption present, the dashboard pointed to the full-screen icon. Selecting that icon removed the caption and the hint. A first build relied on the refusal callback and showed nothing, because One UI 9 never calls it. The dashboard now watches the caption instead.
+
+No power command, switch or player launch was sent. The live activity report, the Nightjar window during a stream and the 5 W ceiling still need the owner-operated session.
+
+Kotlin 2.5.0, coroutines 1.11.0 and ZXing 3.6.0 are in use. OkHttp 5 requires compileSdk 37, and Compose BOM 2026.12.00 requires Android Gradle plugin 9.1. Both wait for a separate toolchain migration.
+
 ## First owner-operated session
 
 **This PC also hosts T3 Code on Fedora.** Switching to Windows or shutting Fedora down ends the local development session and its agents. Keep this checklist on your phone. limaboot records the times and watts under **Connections → Activity**. Use **Copy report** there and share it after Fedora is back. Write down only what the app cannot see: physical shutdown, automatic sign-in and how the game felt.

@@ -71,8 +71,8 @@ fun Section(title: String, detail: String? = null) {
 }
 
 @Composable
-internal fun Dashboard(panel: DashboardPort, dex: Boolean, pads: Int, windowed: Boolean, hint: Boolean,
-                       fullscreen: () -> Unit, settings: () -> Unit, play: (Confirmation?) -> Unit) {
+internal fun Dashboard(panel: DashboardPort, dex: Boolean, pads: Int, windowed: Boolean,
+                       settings: () -> Unit, play: (Confirmation?) -> Unit) {
     val enabled = !panel.busy && !panel.waiting && panel.confirmation == null
     val selection = remember(panel.state.startRoute(), dex) { mutableStateOf<String?>(null) }
     var displayMenu by remember(dex) { mutableStateOf(false) }
@@ -88,8 +88,7 @@ internal fun Dashboard(panel: DashboardPort, dex: Boolean, pads: Int, windowed: 
         if (displayMenu) {
             val done = { displayMenu = false }
             val size = constraints
-            DisplayMenu(size.maxWidth, size.maxHeight, pads, windowed, done,
-                { done(); fit = true }, { done(); fullscreen() })
+            DisplayMenu(size.maxWidth, size.maxHeight, pads, done) { done(); fit = true }
             return@BoxWithConstraints
         }
         Column(Modifier.widthIn(max = if (spacious) 1520.dp else if (wide) 1024.dp else 540.dp)
@@ -109,7 +108,7 @@ internal fun Dashboard(panel: DashboardPort, dex: Boolean, pads: Int, windowed: 
                     RoundControl(Symbol.Refresh, "Refresh", click = panel::refresh)
                 RoundControl(Symbol.Settings, "Connections", enabled, settings)
             }
-            if (dex && hint) ExpandHint("For full screen, select")
+            if (dex && windowed) ExpandHint("For full screen, select")
             if (wide) {
                 Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(if (spacious) 92.dp else 28.dp),
                     verticalAlignment = if (spacious) Alignment.CenterVertically else Alignment.Top) {

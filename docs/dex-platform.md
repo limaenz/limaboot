@@ -47,7 +47,7 @@ None of these is needed for 1080p60 gaming. Leave automatic relaunch off so unre
 ## Full screen
 
 1. **By hand:** use the [full-screen icon](https://www.samsung.com/us/support/answer/ANS10002880/) at the top right of the window. Maximize is a separate control. One UI 9 also has a DeX auto-hide option for the status bar and taskbar, as noted in [dex.md](dex.md#keep-one-desktop).
-2. **From limaboot:** [`requestFullscreenMode`](https://developer.android.com/reference/android/app/Activity#requestFullscreenMode(int,%20android.os.OutcomeReceiver%3Cjava.lang.Void,java.lang.Throwable%3E)) (API 34+) requires the top activity on the focused display and says the request should respond to user input. The system can reject it. One UI 9 on the S25 FE [always refuses it](#fullscreen-procedure). The [current code](../android/app/src/main/java/dev/lima/limaboot/MainActivity.kt) still asks on window focus for other builds. After a refusal it hides its own button and points to the window icon while a caption is present.
+2. **From limaboot:** [`requestFullscreenMode`](https://developer.android.com/reference/android/app/Activity#requestFullscreenMode(int,%20android.os.OutcomeReceiver%3Cjava.lang.Void,java.lang.Throwable%3E)) (API 34+) requires the top activity on the focused display and says the request should respond to user input. The system can reject it. One UI 9 on the S25 FE [always refuses it](#fullscreen-procedure). The [current code](../android/app/src/main/java/dev/lima/limaboot/MainActivity.kt) still asks on window focus for other builds. If the caption is still there a second later, it points to the window icon.
 3. **At launch:** [`setLaunchDisplayId` and `setLaunchBounds`](https://developer.android.com/reference/android/app/ActivityOptions) choose the display and window size. Bounds that fill the display do not remove the caption bar.
 
 [Hiding system bars](https://developer.android.com/develop/adaptive-apps/guides/support-desktop-windowing) does not remove the header in desktop windowing. A transparent caption only lets the app draw behind it, and the window buttons remain. AOSP's [desktop-first mode](https://source.android.com/docs/core/display/desktop-windowing) opens apps in windows by default, but Samsung may differ.
@@ -91,11 +91,11 @@ The TV's Android compositor reported 3840 × 2160 at 60 Hz. The phone saw only 1
 
 A freeform task with 1920 × 1080 bounds kept a 40 px caption despite immersive flags. Select the full-screen icon at the top right of the window.
 
-On December 29, 2026 this was checked on the S25 FE with limaboot 0.20.0:
+On December 29, 2026 this was checked on the S25 FE with limaboot 0.20.0 and 0.21.0:
 
-- `requestFullscreenMode` was refused on every attempt. Launching with a fullscreen windowing mode also opened a freeform window.
+- `requestFullscreenMode` was refused on every attempt, and the app received no callback. Launching with a fullscreen windowing mode also opened a freeform window.
 - The window icon removed the caption and filled 1920 × 1080 without a developer tool. Android calls this state immersive. The task stays freeform and still reports multi-window mode, so limaboot reads the caption inset instead.
-- The state survived opening Nightjar and returning to the same limaboot window. A force-stop ended it. Persistence after closing the window normally was not established.
+- The state survived opening Nightjar and returning to the same limaboot window. An in-place app update also kept it. A force-stop ended it. Persistence after closing the window normally was not established.
 - Nightjar's PC list opened in a separate window with its own caption and icon. Its player activity is declared `singleTask`, so it is expected to use its own window as well. That needs a real stream to confirm.
 
 [Android Authority](https://www.androidauthority.com/samsung-dex-one-ui-8-full-screen-3582164/) documented a long press on Maximize after maximizing in One UI 8. [Samsung Community](https://eu.community.samsung.com/t5/mobile-apps-services/help-with-new-dex-in-one-ui-8/m-p/13305735) discusses the same symptoms. Menu paths and [keyboard shortcuts](https://www.reddit.com/r/SamsungDex/comments/1r0m7lp/) vary by build.
