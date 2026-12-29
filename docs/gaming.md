@@ -62,4 +62,4 @@ Android grants installation-source access to the entire limaboot app. Only enabl
 
 The updater keeps at most one staged APK for reuse. The next check removes abandoned partial files and mismatched or obsolete packages. Installation success or failure clears the staged APK. No backup copies are created.
 
-Dependabot checks the Gradle project weekly. Review compatibility, run the build and tests, and retest the launch shortcut before accepting updates. Bundled libraries change when a new limaboot APK is built and installed.
+Check for Gradle dependency updates by hand. Review compatibility, run the build and tests, and retest the launch shortcut before accepting updates. Bundled libraries change when a new limaboot APK is built and installed.
