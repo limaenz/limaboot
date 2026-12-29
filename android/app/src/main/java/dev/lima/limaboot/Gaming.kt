@@ -40,10 +40,12 @@ internal class Gaming(private val context: Context) {
         return false
     }
 
-    fun start(): Boolean {
+    val instance get() = prefs.getString("instance", null)
+
+    fun start(instance: String?): Boolean {
         if (Build.VERSION.SDK_INT < 35 || !allowed || pending) return false
         val now = SystemClock.elapsedRealtime()
-        if (!prefs.edit().putLong("start", now).commit()) return false
+        if (!prefs.edit().putLong("start", now).putString("instance", instance).commit()) return false
         return runCatching {
             alarms.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, now + SESSION_LIMIT, expiry)
             val policy = ZenPolicy.Builder().disallowAllSounds().allowPriorityChannels(false)
@@ -69,7 +71,7 @@ internal class Gaming(private val context: Context) {
                 rules().keys.forEach { id -> check(manager.removeAutomaticZenRule(id)) }
             }
             alarms.cancel(expiry)
-            prefs.edit().remove("start").commit()
+            prefs.edit().remove("start").remove("instance").commit()
         }.getOrDefault(false)
     }
 }

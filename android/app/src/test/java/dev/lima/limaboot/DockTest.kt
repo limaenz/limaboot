@@ -8,40 +8,48 @@ class DockTest {
     private val windows = Host(Role.WINDOWS, "pc", emptySet(), true, emptyMap())
     private val fedora = windows.copy(role = Role.FEDORA)
 
-    @Test fun externalLandscapeNeedsAControllerAndAPairing() {
-        assertTrue(docked(true, true, 1, "pc"))
-        assertTrue(docked(true, true, 2, "pc"))
-        assertFalse(docked(false, true, 1, "pc"))
-        assertFalse(docked(true, false, 1, "pc"))
-        assertFalse(docked(true, true, 0, "pc"))
-        assertFalse(docked(true, true, 1, " "))
-    }
-
     @Test fun identicalControllersAndCompositeInterfaces() {
         for (count in 1..8) {
             val pads = (1..count).map { Pad(it, it) }
             assertEquals(count, padCount(pads + Pad(99, 1)))
             assertEquals(count, padCount(pads.map { it.copy(number = 0) }))
-            assertTrue(docked(true, true, count, "pc"))
         }
         assertEquals(0, padCount(emptyList()))
     }
 
-    @Test fun automaticDisplayTransferNeedsAConfiguredIdleHostAndAPad() {
-        assertFalse(shouldMoveToTv(0, "pc", true))
-        assertFalse(shouldMoveToTv(1, " ", true))
-        assertFalse(shouldMoveToTv(2, "pc", false))
-        for (count in 1..8) assertTrue(shouldMoveToTv(count, "pc", true))
+    @Test fun displayTransferDoesNotDependOnControllerTiming() {
+        assertFalse(shouldMoveToTv(" ", true))
+        assertFalse(shouldMoveToTv("pc", false))
+        assertTrue(shouldMoveToTv("pc", true))
     }
 
-    @Test fun tvHomeOffersManualPlayOnlyWhenWindowsIsAvailable() {
-        val pc = Snapshot(listOf(windows))
-        assertTrue(pc.canPlayOnTv(false, false))
-        assertFalse(pc.canPlayOnTv(true, false))
-        assertFalse(pc.canPlayOnTv(false, true))
-        assertFalse(Snapshot(listOf(fedora)).canPlayOnTv(false, false))
-        assertFalse(Snapshot(listOf(fedora, windows)).canPlayOnTv(false, false))
-        assertFalse(Snapshot().canPlayOnTv(false, false))
+    @Test fun startRoutesNeverInferPowerFromOfflineStatus() {
+        val hub = Host(Role.PLUGS, "plug", setOf("power_on"), false,
+            rooms.associateWith { Plug("off", null, "") }, direct = true)
+        assertEquals(StartRoute.OUTLET, Snapshot(listOf(hub)).startRoute())
+        assertEquals(StartRoute.DESKTOP, Snapshot(listOf(windows)).startRoute())
+        assertEquals(StartRoute.SWITCH, Snapshot(listOf(fedora.copy(actions = setOf("switch")))).startRoute())
+        assertEquals(StartRoute.BLOCKED, Snapshot(listOf(fedora)).startRoute())
+        assertEquals(StartRoute.BLOCKED, Snapshot(listOf(windows, fedora)).startRoute())
+        assertEquals(StartRoute.BLOCKED, Snapshot(listOf(hub), listOf("error")).startRoute())
+        assertEquals(StartRoute.WAIT, Snapshot().startRoute())
+        assertEquals(StartRoute.WAIT, Snapshot(listOf(hub.copy(
+            plugs = hub.plugs + ("office" to Plug("on", 0.0, ""))))).startRoute())
+    }
+
+    @Test fun stopRequiresSameVerifiedWindowsInstance() {
+        val target = windows.copy(actions = setOf("shutdown"), challenge = "a".repeat(32))
+        val live = Snapshot(listOf(target))
+        assertEquals(target, live.sessionShutdown("pc"))
+        assertNull(live.sessionShutdown("previous"))
+        assertNull(live.sessionShutdown(null))
+        assertNull(Snapshot().sessionShutdown("pc"))
+        assertNull(live.copy(errors = listOf("invalid")).sessionShutdown("pc"))
+        assertNull(Snapshot(listOf(target, fedora)).sessionShutdown("pc"))
+        for (other in listOf(target.copy(role = Role.FEDORA), target.copy(challenge = null),
+            target.copy(actions = emptySet()), target.copy(direct = true))) {
+            assertNull(Snapshot(listOf(other)).sessionShutdown("pc"))
+        }
     }
 
     @Test fun onlyOneVerifiedWindowsStreamCanLaunch() {

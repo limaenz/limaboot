@@ -64,7 +64,7 @@ internal fun controllerCount(): Int {
 
 @Composable
 internal fun Console(window: Window, panel: Panel, pads: Int, active: Boolean, supported: Boolean, allowed: Boolean,
-                     playing: Boolean, cleanup: Boolean, move: (Int) -> Unit, toggle: (Boolean) -> Unit,
+                     playing: Boolean, cleanup: Boolean, shutdownAvailable: Boolean, endOnly: () -> Unit, move: (Int) -> Unit, toggle: (Boolean) -> Unit,
                      launch: (Boolean) -> Unit, close: () -> Unit) {
     BackHandler(onBack = close)
     val focus = remember { FocusRequester() }
@@ -86,6 +86,10 @@ internal fun Console(window: Window, panel: Panel, pads: Int, active: Boolean, s
                 else -> "Start gaming"
             }
             GamingButton(label, playing, Modifier.focusRequester(focus)) { toggle(false) }
+            if (playing && shutdownAvailable) {
+                Text("Stop gaming requests a Windows shutdown. The outlet stays on.", color = ash)
+                TextButton(endOnly) { Text("End session and keep PC on") }
+            }
             if (monitor != null) {
                 OutlinedButton({ move(monitor) }, Modifier.fillMaxWidth().heightIn(min = 52.dp),
                     enabled = !Installer.running && !panel.busy && !panel.waiting) {
@@ -125,9 +129,6 @@ internal fun GamingButton(label: String, playing: Boolean, modifier: Modifier = 
         }
     }
 }
-
-internal fun docked(secondary: Boolean, landscape: Boolean, controllers: Int, host: String) =
-    secondary && landscape && controllers > 0 && host.isNotBlank()
 
 internal fun Snapshot.readyForDesktop() = pc?.role == Role.WINDOWS && pc.streamPort && errors.isEmpty()
 
@@ -180,11 +181,12 @@ private fun ConsoleFrame(pads: Int, title: String, host: String, back: (() -> Un
 }
 
 @Composable
-internal fun Preparing(pads: Int, host: String, cancel: () -> Unit) {
+internal fun Preparing(pads: Int, host: String, stage: String, cancel: () -> Unit) {
     BackHandler(onBack = cancel)
     val focus = remember { FocusRequester() }
     ConsoleFrame(pads, "Desktop", host, null) {
-        Text(if (Installer.running && Installer.status.isNotBlank()) Installer.status else "Checking stream…", color = ash)
+        AnimatedContent(stage, label = "Startup") { Text(it, color = ash) }
+        DependencyStatus()
         OutlinedButton(cancel, Modifier.focusRequester(focus).heightIn(min = 52.dp)) { Text("Cancel") }
     }
     LaunchedEffect(Unit) { focus.requestFocus() }

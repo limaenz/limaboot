@@ -34,8 +34,8 @@ internal fun Display.dockId(): Int? = takeIf {
 
 internal fun View.dockDisplay() = display?.dockId()
 
-internal fun shouldMoveToTv(controllers: Int, host: String, safeToMove: Boolean) =
-    controllers > 0 && host.isNotBlank() && safeToMove
+internal fun shouldMoveToTv(host: String, safeToMove: Boolean) =
+    host.isNotBlank() && safeToMove
 
 internal fun View.availableMonitor(): Display? {
     if (display?.displayId != Display.DEFAULT_DISPLAY) return null

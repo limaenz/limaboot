@@ -11,8 +11,8 @@ android {
         applicationId = "br.dev.estacao"
         minSdk = 26
         targetSdk = 36
-        versionCode = 18
-        versionName = "0.14.0"
+        versionCode = 19
+        versionName = "0.15.0"
     }
     buildTypes {
         release {

@@ -29,7 +29,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 data class Confirmation(val host: Host, val action: String, val title: String, val detail: String, val room: String,
-    val createdAt: Long = SystemClock.elapsedRealtime()) {
+    val createdAt: Long = SystemClock.elapsedRealtime(), val playAfter: Boolean = false) {
     fun current(now: Long) = now - createdAt in 0L until 30_000L
 }
 
@@ -216,7 +216,7 @@ class Panel(application: Application) : AndroidViewModel(application) {
                     }
                     val targetRole = goal ?: Role.WINDOWS
                     if (session != startSession) return@launch
-                    if (targetRole in config) watch(targetRole)
+                    if (targetRole in config) watch(targetRole, item.playAfter)
                     else notice = "Request accepted. Connect the " + targetRole.title + " service to track startup."
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -234,6 +234,33 @@ class Panel(application: Application) : AndroidViewModel(application) {
         private set
     var playRequested by mutableStateOf(false)
         private set
+
+    fun stopSession(instance: String?) {
+        if (busy || waiting) return
+        backgroundRead?.cancel()
+        val token = session
+        busy = true
+        notice = "Checking Windows…"
+        viewModelScope.launch {
+            try {
+                val fresh = read(pcOnly = true)
+                state = fresh
+                val host = fresh.sessionShutdown(instance)
+                if (token != session || host == null) {
+                    notice = "Session ended. Windows could not be verified. No shutdown sent."
+                    return@launch
+                }
+                Station.send(config.getValue(Role.WINDOWS), host, "shutdown", "")
+                notice = "Windows accepted shutdown. Outlet left on."
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                notice = "Shutdown unconfirmed. Outlet left on."
+            } finally {
+                busy = false
+            }
+        }
+    }
 
     fun queuePlay() {
         if (waiting && pendingGoal == Role.WINDOWS) playRequested = true
@@ -302,9 +329,9 @@ class MainActivity : ComponentActivity() {
     private var controls by mutableStateOf(false)
     private var console by mutableStateOf(false)
 
-    private var autoArmed by mutableStateOf(true)
+    private var stopping by mutableStateOf(false)
     private var launchDisplay: Int? = null
-    private var autoQueued by mutableStateOf(false)
+    private var dockRequested by mutableStateOf(false)
 
     private data class PlayRequest(val library: Boolean, val desktop: Boolean, val withoutSilence: Boolean)
     private var pendingPlay by mutableStateOf<PlayRequest?>(null)
@@ -358,7 +385,9 @@ class MainActivity : ComponentActivity() {
         runCatching {
             requestFullscreenMode(FULLSCREEN_MODE_REQUEST_ENTER, object : android.os.OutcomeReceiver<Void?, Throwable> {
                 override fun onResult(result: Void?) {
-                    fullscreenHint = false
+                    if (interactive) window.decorView.postDelayed({
+                        if (!isDestroyed) fullscreenHint = isInMultiWindowMode
+                    }, 600)
                 }
                 override fun onError(error: Throwable) {
                     if (interactive) runOnUiThread { fullscreenHint = isInMultiWindowMode }
@@ -381,7 +410,8 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onPause() {
-        autoQueued = false
+        stopping = false
+        dockRequested = false
         Installer.pause()
         if (!Installer.committed) pendingPlay = null
         foreground = false
@@ -399,8 +429,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun toggleGaming(library: Boolean = false, desktop: Boolean = false) {
-        autoArmed = false
-        autoQueued = false
+        dockRequested = false
         if (!foreground) return
         if (Installer.running && !gaming.pending) {
             pendingPlay = PlayRequest(library, desktop, withoutSilence = false)
@@ -425,7 +454,7 @@ class MainActivity : ComponentActivity() {
             }
             return
         }
-        if (!gaming.start()) {
+        if (!gaming.start(panel.state.pc?.takeIf { it.role == Role.WINDOWS && !library }?.instance)) {
             syncGaming()
             panel.notice = "Could not enable gaming. Check Do Not Disturb access."
             return
@@ -509,9 +538,7 @@ class MainActivity : ComponentActivity() {
             val monitor = manager?.getDisplays(android.hardware.display.DisplayManager.DISPLAY_CATEGORY_PRESENTATION)
                 ?.singleOrNull { it.dockId() != null }
             if (monitor != null) {
-                val input = getSystemService(android.hardware.input.InputManager::class.java)
-                val pads = input?.inputDeviceIds?.count { input.getInputDevice(it)?.asPad() != null } ?: 0
-                if (shouldMoveToTv(pads, panel.hostName, !gaming.pending && !Installer.running && Role.WINDOWS in panel.config) &&
+                if (shouldMoveToTv(panel.hostName, !gaming.pending && !Installer.running && Role.WINDOWS in panel.config) &&
                     openDashboard(monitor)) return
             }
         }
@@ -523,7 +550,6 @@ class MainActivity : ComponentActivity() {
             if (screen?.dockId() != null && windowManager.currentWindowMetrics.bounds !=
                 windowManager.maximumWindowMetrics.bounds && openDashboard(screen)) return
         }
-        autoArmed = savedInstanceState == null
         enableEdgeToEdge()
         runCatching { scheduleChecks() }
         setContent {
@@ -542,28 +568,24 @@ class MainActivity : ComponentActivity() {
                     val configuration = LocalConfiguration.current
                     val displayId = if (foreground) currentDock(window.decorView) else null
                     val external = displayId != null && focused
-                    val dock = docked(external, configuration.orientation ==
-                        android.content.res.Configuration.ORIENTATION_LANDSCAPE, pads, panel.hostName)
-                    val eligible = foreground && dock && !settings && !console && panel.shutdownReview == null &&
-                        panel.confirmation == null && Role.WINDOWS in panel.config && !gaming.pending
+                    val monitor = if (foreground && displayId == null) currentDock(window.decorView, monitor = true) else null
+                    LaunchedEffect(monitor, focused, panel.busy, Installer.running) {
+                        if (monitor != null && focused && !settings && !controls && !console &&
+                            panel.confirmation == null && panel.shutdownReview == null &&
+                            shouldMoveToTv(panel.hostName, !gaming.pending && !Installer.running &&
+                                Role.WINDOWS in panel.config && !panel.busy && !panel.waiting)) {
+                            moveToMonitor(monitor)
+                        }
+                    }
+                    val eligible = foreground && external && !settings && !console &&
+                        panel.shutdownReview == null && Role.WINDOWS in panel.config && !gaming.pending
                     fun sameDock() = eligible && launchDisplay != null && launchDisplay == displayId &&
                         window.decorView.hasWindowFocus() && window.decorView.dockDisplay() == launchDisplay
-                    LaunchedEffect(eligible, displayId, autoArmed, panel.busy, panel.waiting, panel.state.pc?.role) {
-                        if (autoQueued && !panel.launchDesktop && (!sameDock() || !panel.waiting)) {
-                            autoQueued = false
-                            if (panel.waiting) panel.stopWatching()
-                        }
-                        if (eligible && autoArmed && !panel.busy) {
-                            launchDisplay = displayId
-                            if (panel.waiting && panel.pendingGoal == Role.WINDOWS) {
-                                autoArmed = false
-                                autoQueued = true
-                                panel.queuePlay()
-                            } else if (!panel.waiting && panel.state.pc?.role == Role.WINDOWS) {
-                                autoArmed = false
-                                autoQueued = true
-                                panel.watch(Role.WINDOWS, play = true)
-                            }
+                    LaunchedEffect(eligible, displayId, dockRequested, panel.busy, panel.waiting, panel.confirmation) {
+                        if (dockRequested && panel.confirmation == null && !panel.busy &&
+                            (!sameDock() || (!panel.launchDesktop && !panel.waiting))) {
+                            dockRequested = false
+                            if (panel.waiting || panel.launchDesktop) panel.leaveDashboard()
                         }
                     }
                     LaunchedEffect(foreground, Installer.approval) {
@@ -587,7 +609,7 @@ class MainActivity : ComponentActivity() {
                                 panel.shutdownReview == null && !panel.busy && !panel.waiting) {
                                 if (next.desktop && !panel.desktopStillReady()) {
                                     // Recheck Rubylight only if the prior probe expired.
-                                    autoQueued = true
+                                    dockRequested = true
                                     panel.watch(Role.WINDOWS, play = true)
                                 } else if (next.withoutSilence) play(next.library)
                                 else toggleGaming(next.library, next.desktop)
@@ -596,9 +618,9 @@ class MainActivity : ComponentActivity() {
                     }
                     LaunchedEffect(foreground, panel.launchDesktop) {
                         if (foreground && panel.launchDesktop && panel.consumeDesktop()) {
-                            val automatic = autoQueued
-                            autoQueued = false
-                            if (!automatic || sameDock()) toggleGaming(desktop = automatic)
+                            val fromDock = dockRequested
+                            dockRequested = false
+                            if (!fromDock || sameDock()) toggleGaming(desktop = fromDock)
                         }
                     }
                     LaunchedEffect(foreground, inGame) {
@@ -619,39 +641,58 @@ class MainActivity : ComponentActivity() {
                     BackHandler(tv && controls && !settings && !console && panel.confirmation == null &&
                         !panel.waiting && !panel.busy && panel.shutdownReview == null) { controls = false }
                     if (settings) Connections(panel, close, ::enableUpdates)
-                    else if (autoQueued || pendingPlay?.desktop == true) Preparing(pads, panel.hostName) {
-                        autoQueued = false
+                    else if ((dockRequested && panel.confirmation == null) || pendingPlay?.desktop == true)
+                        Preparing(pads, panel.hostName, when {
+                            panel.busy -> "Verifying power request…"
+                            pendingPlay != null -> "Preparing Nightjar…"
+                            panel.state.pc?.role == Role.WINDOWS -> "Checking Rubylight…"
+                            else -> "Waiting for Windows…"
+                        }) {
+                        dockRequested = false
                         pendingPlay = null
                         panel.leaveDashboard()
                     }
                     else if (console) Console(window, panel, pads, foreground, gaming.supported, gaming.allowed,
-                        inGame, needsCleanup, ::moveToMonitor, { toggleGaming(it) }, { play(it, resume = inGame) }) {
+                        inGame, needsCleanup, gaming.instance != null, { toggleGaming() }, ::moveToMonitor,
+                        { if (inGame && gaming.instance != null) stopping = true else toggleGaming(it) }, { play(it, resume = inGame) }) {
                         if (gaming.pending) moveTaskToBack(true)
                         else {
                             pendingPlay = null
                             console = false
                             panel.refresh()
                         }
-                    } else if (tv && !controls && !panel.waiting && panel.confirmation == null &&
-                        panel.shutdownReview == null) {
+                    } else if (tv && !controls && !panel.waiting && panel.shutdownReview == null) {
                         TvHome(panel, pads, windowed && android.os.Build.VERSION.SDK_INT >= 34,
-                            fullscreenHint, { enterFullscreen(true) }, {
-                            autoArmed = false
-                            controls = true
-                        }, {
-                            autoArmed = false
-                            toggleGaming()
-                        }, {
-                            autoArmed = false
-                            play(library = true)
-                        })
+                            fullscreenHint, { enterFullscreen(true) }, { controls = true }) { request ->
+                            if (request?.playAfter == true || request == null) {
+                                launchDisplay = displayId
+                                dockRequested = true
+                            }
+                            if (request != null) panel.confirmation = request
+                            else panel.watch(Role.WINDOWS, play = true)
+                        }
                     } else Dashboard(panel, { pendingPlay = null; panel.leaveDashboard(); settings = true }, { toggleGaming() }) {
                         pendingPlay = null
-                        autoArmed = false
                         panel.leaveDashboard()
                         panel.notice = ""
                         console = true
                     }
+                    ConfirmAction(panel)
+                    if (stopping && inGame) AlertDialog(
+                        onDismissRequest = { stopping = false },
+                        title = { Text("Stop gaming and shut down Windows?") },
+                        text = { Text("Save your game first. The outlet will stay on.") },
+                        confirmButton = { Button({
+                            stopping = false
+                            val instance = gaming.instance
+                            if (gaming.stop()) {
+                                syncGaming()
+                                console = false
+                                controls = false
+                                panel.stopSession(instance)
+                            } else syncGaming()
+                        }) { Text("Shut down") } },
+                        dismissButton = { TextButton({ stopping = false }) { Text("Cancel") } })
                 }
             }
         }

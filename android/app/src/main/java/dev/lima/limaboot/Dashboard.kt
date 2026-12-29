@@ -82,6 +82,10 @@ fun Dashboard(panel: Panel, settings: () -> Unit, play: () -> Unit, console: () 
             }
         }
     }
+}
+
+@Composable
+internal fun ConfirmAction(panel: Panel) {
     panel.confirmation?.let { item ->
         val dismiss = { panel.confirmation = null }
         LaunchedEffect(item) {

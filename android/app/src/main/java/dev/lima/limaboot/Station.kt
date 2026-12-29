@@ -229,3 +229,20 @@ object Station {
         check(request(access, body).getBoolean("accepted"))
     }
 }
+
+internal fun Snapshot.sessionShutdown(instance: String?) = pc?.takeIf {
+    it.role == Role.WINDOWS && !instance.isNullOrBlank() && it.instance == instance &&
+        errors.isEmpty() && !it.direct && it.challenge != null && "shutdown" in it.actions
+}
+
+internal enum class StartRoute { DESKTOP, SWITCH, OUTLET, WAIT, BLOCKED }
+
+internal fun Snapshot.startRoute(): StartRoute = when {
+    conflict -> StartRoute.BLOCKED
+    pc?.role == Role.WINDOWS -> StartRoute.DESKTOP
+    pc?.role == Role.FEDORA && "switch" in pc.actions -> StartRoute.SWITCH
+    pc != null -> StartRoute.BLOCKED
+    canStart && hub?.plugs?.keys == rooms.toSet() -> StartRoute.OUTLET
+    errors.isEmpty() -> StartRoute.WAIT
+    else -> StartRoute.BLOCKED
+}

@@ -9,6 +9,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -25,13 +26,15 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-internal fun Snapshot.canPlayOnTv(busy: Boolean, installing: Boolean) =
-    !busy && !installing && pc?.role == Role.WINDOWS && !conflict
-
 @Composable
 internal fun TvHome(panel: Panel, pads: Int, windowed: Boolean, hint: Boolean,
                     fullscreen: () -> Unit, controls: () -> Unit,
-                    play: () -> Unit, library: () -> Unit) {
+                    request: (Confirmation?) -> Unit) {
+    var checkingFit by remember { mutableStateOf(false) }
+    if (checkingFit) {
+        DisplayFit { checkingFit = false }
+        return
+    }
     val focus = remember { FocusRequester() }
     val entrance = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
@@ -39,28 +42,41 @@ internal fun TvHome(panel: Panel, pads: Int, windowed: Boolean, hint: Boolean,
         entrance.animateTo(1f, tween(220, easing = LinearOutSlowInEasing))
     }
     val pc = panel.state.pc
-    val available = !panel.busy && !Installer.running
-    val ready = panel.state.canPlayOnTv(panel.busy, Installer.running)
-    LaunchedEffect(panel.busy) {
-        if (!panel.busy) focus.requestFocus()
-    }
+    val route = panel.state.startRoute()
+    val available = !panel.busy && panel.confirmation == null
+    val configured = Role.WINDOWS in panel.config && panel.hostName.isNotBlank()
+    var room by remember(route) { mutableStateOf<String?>(null) }
+    val enabled = available && configured && route != StartRoute.BLOCKED &&
+        (route != StartRoute.OUTLET || room != null)
+    LaunchedEffect(enabled) { if (enabled) focus.requestFocus() }
     val status = when {
         panel.busy -> "Checking PC…"
         panel.state.conflict -> "Check connections"
         pc != null -> pc.role.title
-        panel.state.canStart -> "Outlets off"
-        else -> "PC unavailable"
+        route == StartRoute.OUTLET -> "Outlets off"
+        else -> "PC unreachable"
+    }
+    fun powerOn(play: Boolean) {
+        val selected = room ?: return
+        val hub = panel.state.hub ?: return
+        request(Confirmation(hub, "power_on", "Power on · ${roomTitle(selected)}?",
+            if (play) "Windows will start, then Nightjar will open Desktop."
+            else "Windows will start on this PC.", selected, playAfter = play))
     }
     BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black).safeDrawingPadding()) {
         val compact = maxWidth < 900.dp || maxHeight < 510.dp
         val side = maxWidth * .065f
         val vertical = maxHeight * .06f
-        val gap = maxHeight * if (compact) .06f else .18f
+        val gap = maxHeight * if (compact) .04f else .10f
         VantaBackdrop()
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(side, vertical)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Glyph(Symbol.Logo, 30)
                 Spacer(Modifier.weight(1f))
+                androidx.compose.material3.TextButton({ checkingFit = true }) {
+                    Text("Check fit", fontSize = 17.sp)
+                }
+                Spacer(Modifier.width(12.dp))
                 if (windowed) {
                     androidx.compose.material3.TextButton(fullscreen) {
                         Glyph(Symbol.External, 19)
@@ -86,20 +102,44 @@ internal fun TvHome(panel: Panel, pads: Int, windowed: Boolean, hint: Boolean,
                     Text(status.uppercase(java.util.Locale.US), fontSize = 16.sp, color = ash,
                         fontFamily = FontFamily.Monospace, letterSpacing = 2.sp)
                 }
-                Text("limaboot", fontSize = if (compact) 52.sp else 92.sp,
-                    lineHeight = if (compact) 60.sp else 100.sp, letterSpacing = (-2).sp,
+                Text("limaboot", fontSize = if (compact) 48.sp else 80.sp,
+                    lineHeight = if (compact) 54.sp else 88.sp, letterSpacing = (-2).sp,
                     fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.height(4.dp))
+                if (route == StartRoute.OUTLET) {
+                    Text("Where is the PC plugged in?", color = ash)
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        rooms.forEach { id ->
+                            androidx.compose.material3.FilterChip(room == id, { room = id },
+                                { Text(roomTitle(id), fontSize = 18.sp) }, enabled = available)
+                        }
+                    }
+                } else if (route == StartRoute.WAIT) {
+                    Text("Start gaming will wait for Windows. Power stays unchanged.", color = ash)
+                }
+                HomeTile("Start gaming", Symbol.Pad, Modifier.fillMaxWidth().focusRequester(focus), true, enabled) {
+                    when (route) {
+                        StartRoute.OUTLET -> powerOn(true)
+                        StartRoute.SWITCH -> request(Confirmation(requireNotNull(pc), "switch",
+                            "Restart into Windows?", "Save your work in Fedora first. Nightjar will open Desktop.",
+                            "", playAfter = true))
+                        StartRoute.DESKTOP, StartRoute.WAIT -> request(null)
+                        StartRoute.BLOCKED -> Unit
+                    }
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    HomeTile(if (ready) "Start gaming" else "PC controls",
-                        if (ready) Symbol.Pad else Symbol.Monitor,
-                        Modifier.weight(1f).focusRequester(focus), true, !panel.busy,
-                        if (ready) play else controls)
-                    HomeTile("Nightjar", Symbol.External, Modifier.weight(1f), false, available, library)
+                    if (route == StartRoute.OUTLET) {
+                        HomeTile("Power on", Symbol.Power, Modifier.weight(1f), false, available && room != null) {
+                            powerOn(false)
+                        }
+                    } else if (pc != null && "shutdown" in pc.actions) {
+                        HomeTile("Shut down", Symbol.Power, Modifier.weight(1f), false, available) {
+                            request(Confirmation(pc, "shutdown", "Shut down ${pc.role.title}?",
+                                "Save your work. The outlet will stay on.", ""))
+                        }
+                    }
+                    HomeTile("PC controls", Symbol.Monitor, Modifier.weight(1f), false, available, controls)
                 }
-                if (ready) androidx.compose.material3.TextButton(controls) {
-                    Text("PC controls", color = ash, fontSize = 18.sp)
-                }
+                if (!configured) Text("Set up Windows and the Nightjar host in PC controls.", color = ash)
                 if (windowed && hint) Text("Choose Full screen in the DeX window menu.", color = ash)
                 DependencyStatus()
                 if (panel.notice.isNotBlank()) Text(panel.notice, color = ash)
@@ -165,4 +205,33 @@ private fun VantaBackdrop() {
             }
         }
     })
+}
+
+// Draw against the actual app surface, including the edges normally reserved for safe content.
+@Composable
+private fun DisplayFit(close: () -> Unit) {
+    androidx.activity.compose.BackHandler(onBack = close)
+    val focus = remember { FocusRequester() }
+    var pixels by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+    Box(Modifier.fillMaxSize().background(Color.Black).onSizeChanged { pixels = it },
+        contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val width = size.width
+            val height = size.height
+            val stroke = Stroke(2f)
+            for (fraction in listOf(0f, .025f, .05f)) {
+                val inset = Offset(width * fraction + 1f, height * fraction + 1f)
+                drawRect(if (fraction == 0f) Color.White else ash, inset,
+                    androidx.compose.ui.geometry.Size(width - 2 * inset.x, height - 2 * inset.y), style = stroke)
+            }
+            drawCircle(ash, size.minDimension * .39f, style = stroke)
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("${pixels.width} × ${pixels.height}", fontSize = 28.sp, fontWeight = FontWeight.Medium)
+            Text("Check all four edges and the circle", color = ash)
+            androidx.compose.material3.Button(close, Modifier.focusRequester(focus)) { Text("Done") }
+        }
+    }
+    LaunchedEffect(Unit) { focus.requestFocus() }
 }
