@@ -79,9 +79,22 @@ No power command, switch or player launch was sent. The live activity report, th
 
 Kotlin 2.5.0, coroutines 1.11.0 and ZXing 3.6.0 are in use. OkHttp 5 requires compileSdk 37, and Compose BOM 2026.12.00 requires Android Gradle plugin 9.1. Both wait for a separate toolchain migration.
 
+### 0.22.1
+
+The host gate passed 82 JVM tests, the Python agent and placement suites and the PowerShell checks. Lint reported 11 advisories and no errors. The unsigned release measured 1,425,495 bytes. The 22 instrumented tests passed on the S25 FE in 27.6 seconds.
+
+Placement was checked on December 29, 2026 with the signed release build on the S25 FE, docked to a 1920 × 1080 Philips TV. Fedora was running and no stream was started:
+
+- Opened from the phone's launcher, limaboot moved to the TV in full screen in 8 of 8 launches: four cold, two from the DeX home screen and two while already open.
+- The Nightjar library window moved from a desktop window to full screen in 3 of 3 trials, and limaboot was in full screen when it closed. The command was sent from the ADB shell.
+- Forced into a desktop window while focused, limaboot stayed there with the 0.22.0 logic because only a focus change started the correction. This version returned to full screen in 3 of 3 trials, within about a second, with its own grant.
+- The dashboard, Display and controls, and the way back from Connections were reviewed on the TV.
+
+The player activity with a real stream is still unverified. No power command, switch or player launch was sent.
+
 ### 0.22.0
 
-The host gate passed 81 JVM tests, the Python agent and placement suites and the PowerShell checks. Lint reported 11 advisories and no errors. The unsigned release measured 1,425,491 bytes. The instrumented suite compiled but has not run for this version: the phone was locked and the local emulator could not start.
+The host gate passed 81 JVM tests, the Python agent and placement suites and the PowerShell checks. Lint reported 11 advisories and no errors. The unsigned release measured 1,425,491 bytes. The 22 instrumented tests passed on the S25 FE after the suite began keeping the screen on. Earlier runs failed when the 30-second screen timeout ended during a test.
 
 The build updated 0.21.0 (25) to 0.22.0 (26) in place with the same certificate and no cleared data. Placement was checked on a 1920 × 1080 DeX desktop on the S25 FE, created as a virtual display for diagnostics, with no TV and no Windows stream:
 
@@ -107,6 +120,17 @@ The owner ran the session with 0.21.0 on December 29, 2026. Observations come fr
 
 With Windows running the outlets reported 52.6 to 99.9 W, and 84.4 W with Fedora. A PC that was off reported 0.0 W. Sleep and update readings are still unknown, so the 5 W ceiling and the manual confirmation stay.
 
+The activity report from the same session adds these times:
+
+| Step | Measured |
+| --- | --- |
+| Shutdown accepted to 0.0 W | At most 31 and 32 seconds in two shutdowns. Readings 16 and 17 seconds in were 60.4 and 95.6 W. |
+| Outlet restart confirmed to outlets verified off | 14 and 12 seconds |
+| Outlets verified off to power on verified | 6 and 4 seconds |
+| Power on verified to Windows responding | 52 seconds, once |
+
+Its "Back in limaboot" entries appeared within a second of each player request, so they do not show when play ended. Version 0.22.1 corrects that.
+
 Version 0.22.0 addresses the windows, the repeated Tailscale button, the missing progress and the inconsistent buttons and clock from that session.
 
 **This PC also hosts T3 Code on Fedora.** Switching to Windows or shutting Fedora down ends the local development session and its agents. Keep this checklist on your phone. limaboot records the times and watts under **Connections → Activity**. Use **Copy report** there and share it after Fedora is back. Write down only what the app cannot see: physical shutdown, automatic sign-in and how the game felt.
@@ -117,10 +141,10 @@ Use the reviewed build after device QA. Record the build, date, room, display mo
 | --- | --- |
 | Physically confirm full shutdown. Keep the dashboard open for at least three minutes so it records the powered room's watts. Verify the other relay is off. | Pending · times and watts |
 | Select Restart outlet only if eligible and still physically off. Verify the room before confirming. Start timing at confirmation. | Done at 18:20 · full timing not recorded |
-| Record when Windows responds and when Rubylight becomes ready. | Pending · seconds to each |
+| Record when Windows responds and when Rubylight becomes ready. | Windows 52 seconds after power on, once · Rubylight pending |
 | Check whether Windows signed in automatically. | Pending · yes or no |
-| Start gaming on DeX and play for 15 minutes. Check fullscreen edges, audio, input and stalls. | Failed on 0.21.0 · small window. Repeat on 0.22.0 |
-| Exit the player to limaboot without shutting down. | Pending · return and full screen on 0.22.0 |
+| Start gaming on DeX and play for 15 minutes. Check fullscreen edges, audio, input and stalls. | Failed on 0.21.0 · small window. Repeat on 0.22.1 |
+| Exit the player to limaboot without shutting down. | Pending · return and full screen on 0.22.1 |
 | Resume the same desktop with the controller. | Pending · time and focus |
 | Return and confirm Stop gaming. Verify normal OS shutdown with the outlet still on. | Done by 18:13 · 0.0 W, outlet on |
 | Physically verify shutdown again. Repeat the same timed watt readings. | Pending · times and watts |

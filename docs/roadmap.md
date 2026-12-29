@@ -2,7 +2,12 @@
 
 Baseline [0.17.0](https://github.com/limaenz/limaboot/tree/b07dc5559b72b26a07fafdcf50f0acf237579ee0). The initial review below describes the baseline. The delivery order includes outstanding field work. The [runtime architecture](architecture.md) and [field record](quality.md) describe the current build.
 
-## 0.22.0
+## 0.22.1
+
+- The activity report no longer notes a return to limaboot while the player is still opening.
+- limaboot leaves a DeX window by itself even when the window mode changes without a change of focus.
+
+## Delivered in 0.22.0
 
 - limaboot opens in full screen on DeX without any action. With a one-time ADB setup it also moves the Nightjar player out of its window.
 - The title shows the action in progress. Secondary actions share one button, and times follow the phone's clock format.

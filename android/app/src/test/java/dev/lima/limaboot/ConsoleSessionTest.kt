@@ -90,4 +90,27 @@ class ConsoleSessionTest {
         }
         assertEquals(2, sends)
     }
+
+    @Test fun onlyADashboardThatLeftTheScreenCountsAsReturned() {
+        val flow = ConsoleSession()
+        assertFalse(flow.returned)
+        val start = flow.begin(2)!!
+        assertTrue(flow.consume(start, 2))
+        flow.sync(true, true)
+        assertFalse(flow.returned)
+        flow.hide()
+        assertTrue(flow.returned)
+
+        val resume = flow.begin(2, resume = true)!!
+        assertTrue(flow.consume(resume, 2))
+        flow.sync(true, true)
+        assertFalse(flow.returned)
+        flow.hide()
+        flow.sync(false, false)
+        assertFalse(flow.returned)
+
+        val recreated = ConsoleSession()
+        recreated.sync(true, true)
+        assertTrue(recreated.returned)
+    }
 }
