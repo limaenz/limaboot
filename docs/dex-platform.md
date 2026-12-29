@@ -1,0 +1,119 @@
+# DeX customization limits
+
+Researched December 29, 2026 for a Galaxy S25 FE (SM-S731B), Android 17, One UI 9 and a wired external display. This page covers what the platform supports. See [Samsung DeX setup](dex.md) for operation. The field notes below distinguish local observations from vendor documentation.
+
+**Recommendation:** Keep Samsung's DeX desktop. Set a black wallpaper by hand if the menu allows it, and let limaboot draw its own full-screen home. Do not add a launcher, a Good Lock dependency or wallpaper code.
+
+- **Documented**: stated by the linked vendor source for the version shown.
+- **Unverified**: no primary source found for One UI 9 on this phone. Check on the handset.
+
+## Summary
+
+| Goal | Supported route | Status on S25 FE, One UI 9 |
+| --- | --- | --- |
+| Desktop wallpaper | Samsung DeX settings | Disabled on the connected Philips TV |
+| Wallpaper from limaboot | None specific to DeX | Avoid. May change the phone wallpaper |
+| Higher resolution | DeX settings, then MultiStar if needed | Settings documented since One UI 8. MultiStar result unverified |
+| Themes | App icons only | Documented since One UI 8.0 |
+| Replacement DeX desktop | No Samsung route found | Unverified. Do not depend on it |
+| Full-screen limaboot | Window control or Android API | Launch bounds filled the monitor. The desktop caption remained until task relocation. |
+| System keys in Nightjar | Android keyboard capture | API documented. DeX behavior unverified |
+
+## Version baseline
+
+- Samsung's [SM-S731B history](https://doc.samsungmobile.com/SM-S731B/035770251009/eng.html) lists One UI 9 first in build `S731BXXU9CZIF`. The newest build listed is `S731BXXSBCZK3`, Android 17 with the November 2026 patch. Regional rollouts vary.
+- One UI 9 notes for DeX cover only moving windows between desktops and desktop previews in Recents. They list no wallpaper, launcher or keyboard change. Remembered window sizes and positions arrived in an earlier build.
+- DeX was [redesigned in One UI 8.0](https://www.samsung.com/us/support/answer/ANS10001972/). Treat older DeX instructions as historical unless the handset confirms them.
+
+## Wallpaper
+
+**Try by hand.** With DeX active on the monitor, open **Settings → Samsung DeX**. If it is not there, try **Settings → Connected devices → Samsung DeX**. Samsung says this menu can [customize the wallpaper](https://www.samsung.com/us/support/answer/ANS10001955/), and its [tablet guide](https://www.samsung.com/us/support/answer/ANS10003426/) lists Wallpaper with the connected display settings. Neither page confirms the S25 FE on One UI 9.
+
+An [older Samsung guide](https://www.samsung.com/nz/support/mobile-devices/accessories-galaxy-s8-how-to-customise-the-background-on-samsung-dex/) uses a right-click on the desktop. That gesture is unverified on the redesigned DeX. Before applying an image, note the phone wallpaper and check that it did not change.
+
+**Do not automate.** [`WallpaperManager`](https://developer.android.com/reference/android/app/WallpaperManager) exposes home (`FLAG_SYSTEM`) and lock (`FLAG_LOCK`) targets, with no public DeX target. AOSP's [per-display design](https://source.android.com/docs/core/display/multi_display/system-decorations) suggests using a display context, but describes it as work for the device maker, not a guarantee to apps. A call could replace the personal wallpaper. Live wallpaper on DeX is also unverified.
+
+limaboot's in-app backdrop needs no wallpaper permission and covers the desktop while full screen.
+
+## Good Lock
+
+Samsung's [Good Lock overview](https://www.samsung.com/in/support/mobile-devices/explore-good-lock-and-how-its-applications-enhance-your-samsung-device/) warns that availability varies by device and software version.
+
+- **MultiStar** lists three DeX features: high resolution regardless of accessories, more simultaneous apps, and relaunching recent apps when DeX starts or ends. The page does not say which work on One UI 9. Try the built-in [per-display resolution setting](https://www.samsung.com/us/support/answer/ANS10001972/) first. MultiStar cannot be assumed to bypass hub, cable or TV limits.
+- **Home Up** customizes One UI Home, and **Theme Park** creates themes. Neither entry mentions DeX. Samsung says DeX applies themes [only to app icons](https://www.samsung.com/us/support/answer/ANS10001972/).
+
+None of these is needed for 1080p60 gaming. Leave automatic relaunch off so unrelated windows do not compete with limaboot.
+
+## Full screen
+
+1. **By hand:** use the [full-screen icon](https://www.samsung.com/us/support/answer/ANS10002880/) at the top right of the window. Maximize is a separate control. One UI 9 also has a DeX auto-hide option for the status bar and taskbar, as noted in [dex.md](dex.md#keep-one-desktop).
+2. **From limaboot:** [`requestFullscreenMode`](https://developer.android.com/reference/android/app/Activity#requestFullscreenMode(int,%20android.os.OutcomeReceiver%3Cjava.lang.Void,java.lang.Throwable%3E)) (API 34+) requires the top activity on the focused display and says the request should respond to user input. The system can reject it. The [current code](../android/app/src/main/java/dev/lima/limaboot/MainActivity.kt) calls it on window focus, so a rejection is plausible. The TV home also offers a direct Full screen request when Android reports multi-window mode.
+3. **At launch:** [`setLaunchDisplayId` and `setLaunchBounds`](https://developer.android.com/reference/android/app/ActivityOptions) choose the display and window size. Bounds that fill the display do not remove the caption bar.
+
+[Hiding system bars](https://developer.android.com/develop/adaptive-apps/guides/support-desktop-windowing) does not remove the header in desktop windowing. A transparent caption only lets the app draw behind it, and the window buttons remain. AOSP's [desktop-first mode](https://source.android.com/docs/core/display/desktop-windowing) opens apps in windows by default, but Samsung may differ.
+
+Samsung's [DeX manifest hints](https://developer.samsung.com/samsung-dex/modify-optional.html) predate the redesign:
+
+- `com.samsung.android.dex.launchwidth` and `launchheight` are marked deprecated since Android O. Do not add them.
+- `com.samsung.android.sdk.multiwindow.deXLaunchWidth` and `deXLaunchHeight`, already used here, are documented as maximum window sizes. Their effect on One UI 9 is unverified.
+- `com.samsung.android.dex.transient_bar_delay` delays the hover bar in full screen. It is a low-risk experiment for limaboot's own activity and cannot affect Nightjar. One UI 9 support is unverified.
+
+limaboot cannot call the full-screen API for Nightjar. Launch options are requests, and Nightjar's own activity controls its window.
+
+## Keyboard
+
+- **limaboot:** normal focus, arrow, Enter and Back handling is enough. Do not capture system keys.
+- **Nightjar:** Android 16.1 added [`setKeyboardCaptureEnabled`](https://developer.android.com/reference/android/view/WindowManager.LayoutParams#setKeyboardCaptureEnabled(boolean)) with the normal-level [`CAPTURE_KEYBOARD`](https://developer.android.com/reference/android/Manifest.permission#CAPTURE_KEYBOARD) permission. Home, Overview and Power stay with the system. Holding Escape exits capture.
+- [Nightjar 8.1.7](https://github.com/RamazanKara/nightjar/blob/v8.1.7/app/src/main/java/com/limelight/GamePcKeyboardInput.java) uses that API and falls back to Samsung's `SemWindowManager.requestMetaKeyEvent` through reflection. The fallback is not a public Android API. Capture is a Nightjar setting that [can be limited to full screen](https://github.com/RamazanKara/nightjar/blob/v8.1.7/app/src/main/java/com/limelight/preferences/PreferenceConfiguration.java), so a windowed stream may not receive system keys. Test Alt+Tab, the Windows key and Escape while streaming.
+- **Layout:** in DeX, use **Settings → General management → [Physical keyboard](https://www.samsung.com/us/support/answer/ANS10001955/)**.
+
+Samsung's published [DeX shortcut list](https://developer.samsung.com/sdp/blog/en/2017/06/22/samsung-dex-dex-launcher) dates from 2017. Do not present it as current.
+
+## Alternative launchers
+
+- Android defines [`SECONDARY_HOME`](https://developer.android.com/reference/android/content/Intent#CATEGORY_SECONDARY_HOME) for home activities on secondary displays. [AOSP](https://source.android.com/docs/core/display/multi_display/system-decorations) consults the selected launcher and can fall back to the system default. The device maker controls the final behavior.
+- No Samsung source was found that offers a DeX launcher picker or confirms that One UI 9 honors a third-party `SECONDARY_HOME`. This is missing evidence, not proof that it is blocked.
+- Changing the default home app affects the phone. A third-party launcher opened inside DeX is just another app window.
+
+Keep limaboot a normal app, without `HOME` or `SECONDARY_HOME`. Add its shortcut to the DeX desktop or taskbar if the handset offers that.
+
+## Avoid
+
+ADB display overrides, hidden Samsung APIs, modified firmware, overlays and accessibility services used to force the layout. They are not needed for this setup, and updates can break them.
+
+## Field notes and reproducible checks
+
+The S25 FE ran Android 17 and One UI 9 in extended mode with a Philips Google TV over USB-C and HDMI. Connected display showed a disabled wallpaper control. Auto hide status bar and taskbar and Play sound on connected display were both enabled. The phone reported one 8BitDo Ultimate 2C Wireless controller. A cold launch addressed to the phone moved limaboot to the TV with the controller present. The app does not wake itself just because a cable was inserted.
+
+The TV's Android compositor reported 3840 × 2160 at 60 Hz. The phone saw only 1920 × 1080 at 60 Hz for this connection. The TV's HDMI input was black in an Android capture. A [scrcpy display selection](https://github.com/Genymobile/scrcpy/blob/master/doc/video.md) on the phone targets the real DeX display for diagnostics. Its capture rate is independent of the HDMI signal. Disconnect diagnostic mirrors before measuring game latency.
+
+### Fullscreen procedure
+
+A freeform task with 1920 × 1080 bounds kept a 40 px caption despite immersive flags. Prefer the app's Full screen button or Samsung's window menu. [Android Authority](https://www.androidauthority.com/samsung-dex-one-ui-8-full-screen-3582164/) documented a long press on Maximize after maximizing in One UI 8. [Samsung Community](https://eu.community.samsung.com/t5/mobile-apps-services/help-with-new-dex-in-one-ui-8/m-p/13305735) discusses the same symptoms. Menu paths and [keyboard shortcuts](https://www.reddit.com/r/SamsungDex/comments/1r0m7lp/) vary by build.
+
+[Omdroid's tablet experiment](https://github.com/zweck/omdroid/blob/main/docs/omarchy/fullscreen.md) suggested testing the WindowManager Shell task operation on a physical external display. On this phone the operation moved both limaboot and Nightjar's client window into fullscreen separately. Both tasks measured 1920 × 1080 without a caption. A launcher re-entry restored freeform. No persistence across reconnects is assumed. No Windows stream was running.
+
+The optional [diagnostic helper](../android/tools/dex_fullscreen.py) requires an authorized ADB connection. From the repository root, use the phone serial and the package currently focused on the monitor. Omit --apply for inspection.
+
+```sh
+python3 android/tools/dex_fullscreen.py "$PHONE_SERIAL" br.dev.estacao --apply
+python3 android/tools/dex_fullscreen.py "$PHONE_SERIAL" com.butterpollo.client --apply
+```
+
+This is a one-shot developer tool. It checks shell support and task identity before moving a single freeform task, then verifies geometry and caption state. It never starts apps or runs a resident service. Shell support and dump formats can change. The APK does not hold shell permissions. Without ADB the app requests fullscreen for its own window and leaves Samsung's controls available. Forcing another app's placement silently after every launch is outside this design.
+
+## Community approaches evaluated
+
+| Reference | What transfers to this setup | Trade-off |
+| --- | --- | --- |
+| [Xfce rice](https://www.reddit.com/r/SamsungDex/comments/1hjzcn1/dex_inspired_xfce_rice_in_termux_in_dex/) | A clear home workspace, monochrome backdrop and focused navigation | [Termux:X11](https://github.com/termux/termux-x11) adds an Android app and companion package for Linux apps |
+| [Ubuntu-inspired tablet](https://www.reddit.com/r/SamsungDex/comments/1wa41nw/if_i_cant_have_my_dex_look_like_windows_on_my_tab/) | Consistent icons and restrained navigation | The author uses MultiStar, wallpaper and Edge panels on a tablet. The external wallpaper setting was disabled here |
+| [TV launcher demo](https://www.reddit.com/r/SamsungDex/comments/1yvo5ct/i_made_a_tv_launcher_for_samsung_dex/) | Controller focus, large targets and few actions from the couch | The author describes a simulated demo on a different device |
+| [Floating Linux apps](https://www.reddit.com/r/SamsungDex/comments/1wi5di0/floating_linux_gui_applications_on_dex/) and [Breadstick](https://breadstick.io/) | Separate windows for development tools | Adds a Linux environment to a phone already running native streaming software |
+| [Dextop 2.0](https://www.reddit.com/r/SamsungDex/comments/1yh68xk/dextop_20_a_completely_free_alternative_to_linux/) and its [release notes](https://github.com/NarYuki/Dextop/releases/tag/v2.0.0) | Independent windows and a full desktop | Linux apps and privileged DeX management are separate features |
+| [PXS Desktop](https://www.reddit.com/r/SamsungDex/comments/1ydjszx/linux_on_dex_ended_in_2019_pxs_desktop_for/) | A cohesive dock and launcher | The author describes a separate desktop with optional Debian and Xfce |
+| [DeX on Windows](https://www.reddit.com/r/SamsungDex/comments/1yi3mmp/i_found_a_way_to_launch_dex_in_windows_after/) and [dex-any-os](https://github.com/jroachgit/dex-any-os) | Convenient diagnosis from a computer | A virtual display diverges from the physical HDMI output |
+| [DX Manager](https://www.reddit.com/r/SamsungDex/comments/1ywcm0f/dx_manager_update_native_dex_at_up_to_120_fps/) and [upstream releases](https://github.com/maze-mei/DX-Manager/releases) | Separating capture rate and panel refresh | The author's experimental 120 FPS path uses a PC monitor. It does not change the hub's advertised modes |
+| [120 Hz report](https://www.reddit.com/r/SamsungDex/comments/1x6dqhj/dex_now_runs_at_120hz/) | Check actual output after firmware changes | A Fold report cannot establish 120 Hz support on this S25 FE and TV |
+
+Keep the physical path at 1080p60 SDR. Measure actual rendered frame pacing, decoding, network drops, controller latency and temperature during a Windows stream before increasing bitrate or changing codec. App startup frames alone cannot measure game performance.

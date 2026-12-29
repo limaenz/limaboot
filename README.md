@@ -18,7 +18,7 @@ The OLED dashboard stacks controls in portrait and separates system actions and 
 
 ## DeX and maintenance
 
-Open limaboot on the landscape external display with one or more USB or Bluetooth gamepads connected. With a paired PC name, an available Windows service and a verified Rubylight response, limaboot requests a full-screen Desktop session on that display. Switching from Fedora and powering on still require confirmation. See [Samsung DeX setup](docs/dex.md) and [gaming and updates](docs/gaming.md) for operating limits.
+Open limaboot on the landscape external display with one or more USB or Bluetooth gamepads connected. With a paired PC name, an available Windows service and a verified Rubylight response, limaboot requests a full-screen Desktop session on that display. Switching from Fedora and powering on still require confirmation. See [DeX field tests](docs/dex-platform.md), [Samsung DeX setup](docs/dex.md) and [gaming and updates](docs/gaming.md) for operating limits.
 
 For the standalone Android release of Nightjar, choose **Connections → Enable automatic Nightjar updates**. Android may ask you to approve limaboot as an installation source and confirm the first update. See [update behavior and permissions](docs/gaming.md#updates).
 
@@ -55,7 +55,7 @@ The debug APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`.
 
 ## Project status
 
-Experimental version 0.13.0. A Galaxy S25 FE completed Smart Life authorization, linked two outlets and displayed Fedora status and Tuya power readings. Power transitions are covered by mock tests. With 0.12.1 on a Galaxy S25 FE, Android reported one connected gamepad and a 1920 × 1080 DeX window on three consecutive direct launches. Live shutdown, cold start, Windows streaming and controller input during gameplay still need verification with this version.
+Experimental version 0.14.0. A Galaxy S25 FE completed Smart Life authorization, linked two outlets and displayed Fedora status and Tuya power readings. Power transitions are covered by mock tests. With 0.12.1 on a Galaxy S25 FE, Android reported one connected gamepad and a 1920 × 1080 DeX window on three consecutive direct launches. Live shutdown, cold start, Windows streaming and controller input during gameplay still need verification with this version.
 
 ## Contributing
 

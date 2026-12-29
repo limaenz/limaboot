@@ -27,6 +27,13 @@ class DockTest {
         assertEquals(0, padCount(emptyList()))
     }
 
+    @Test fun automaticDisplayTransferNeedsAConfiguredIdleHostAndAPad() {
+        assertFalse(shouldMoveToTv(0, "pc", true))
+        assertFalse(shouldMoveToTv(1, " ", true))
+        assertFalse(shouldMoveToTv(2, "pc", false))
+        for (count in 1..8) assertTrue(shouldMoveToTv(count, "pc", true))
+    }
+
     @Test fun tvHomeOffersManualPlayOnlyWhenWindowsIsAvailable() {
         val pc = Snapshot(listOf(windows))
         assertTrue(pc.canPlayOnTv(false, false))

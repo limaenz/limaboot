@@ -322,6 +322,51 @@ class MainActivity : ComponentActivity() {
         }.isFailure) requestingAccess = false
     }
 
+    private var fullscreenDisplay: Int? = null
+    private var windowed by mutableStateOf(false)
+    private var fullscreenHint by mutableStateOf(false)
+
+    override fun onMultiWindowModeChanged(inMultiWindow: Boolean, config: android.content.res.Configuration) {
+        super.onMultiWindowModeChanged(inMultiWindow, config)
+        windowed = inMultiWindow
+        fullscreenHint = false
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus || !foreground || isFinishing || android.os.Build.VERSION.SDK_INT < 34) return
+        windowed = isInMultiWindowMode
+        val id = window.decorView.dockDisplay()
+        if (id == null) {
+            fullscreenDisplay = null
+            return
+        }
+        if (fullscreenDisplay == id || !isInMultiWindowMode) return
+        fullscreenDisplay = id
+        // Request once per display. Respect a subsequent manual window resize.
+        if (android.os.Build.VERSION.SDK_INT >= 35) {
+            val transparent = android.view.WindowInsetsController.APPEARANCE_TRANSPARENT_CAPTION_BAR_BACKGROUND
+            window.insetsController?.setSystemBarsAppearance(transparent, transparent or
+                android.view.WindowInsetsController.APPEARANCE_LIGHT_CAPTION_BARS)
+        }
+        enterFullscreen(false)
+    }
+
+    private fun enterFullscreen(interactive: Boolean) {
+        if (android.os.Build.VERSION.SDK_INT < 34 || !foreground || !hasWindowFocus() ||
+            window.decorView.dockDisplay() == null || !isInMultiWindowMode) return
+        runCatching {
+            requestFullscreenMode(FULLSCREEN_MODE_REQUEST_ENTER, object : android.os.OutcomeReceiver<Void?, Throwable> {
+                override fun onResult(result: Void?) {
+                    fullscreenHint = false
+                }
+                override fun onError(error: Throwable) {
+                    if (interactive) runOnUiThread { fullscreenHint = isInMultiWindowMode }
+                }
+            })
+        }.onFailure { if (interactive) fullscreenHint = true }
+    }
+
     override fun onResume() {
         super.onResume()
         if (isFinishing) return
@@ -456,6 +501,20 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Route only a fresh launcher entry. Returning from Nightjar or editing settings
+        // must never move a session to a newly connected display.
+        if (android.os.Build.VERSION.SDK_INT >= 30 && display?.displayId == Display.DEFAULT_DISPLAY &&
+            savedInstanceState == null && intent.action == Intent.ACTION_MAIN && isTaskRoot) {
+            val manager = getSystemService(android.hardware.display.DisplayManager::class.java)
+            val monitor = manager?.getDisplays(android.hardware.display.DisplayManager.DISPLAY_CATEGORY_PRESENTATION)
+                ?.singleOrNull { it.dockId() != null }
+            if (monitor != null) {
+                val input = getSystemService(android.hardware.input.InputManager::class.java)
+                val pads = input?.inputDeviceIds?.count { input.getInputDevice(it)?.asPad() != null } ?: 0
+                if (shouldMoveToTv(pads, panel.hostName, !gaming.pending && !Installer.running && Role.WINDOWS in panel.config) &&
+                    openDashboard(monitor)) return
+            }
+        }
         // DeX can ignore manifest sizing. Retry only a fresh launcher entry.
         // The explicit dashboard intent has no MAIN action and cannot recurse.
         if (android.os.Build.VERSION.SDK_INT >= 30 && savedInstanceState == null &&
@@ -470,8 +529,9 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaterialTheme(colorScheme = stationColors) {
                 Surface(color = stationColors.background, modifier = Modifier.fillMaxSize()) {
-                    LaunchedEffect(foreground, settings, console) {
-                        if (foreground && !settings && !console) {
+                    val focused = LocalWindowInfo.current.isWindowFocused
+                    LaunchedEffect(foreground, settings, console, focused) {
+                        if (foreground && focused && !settings && !console) {
                             while (true) {
                                 delay(15_000)
                                 panel.refreshLive()
@@ -481,7 +541,7 @@ class MainActivity : ComponentActivity() {
                     val pads = if (foreground) controllerCount() else 0
                     val configuration = LocalConfiguration.current
                     val displayId = if (foreground) currentDock(window.decorView) else null
-                    val external = displayId != null && LocalWindowInfo.current.isWindowFocused
+                    val external = displayId != null && focused
                     val dock = docked(external, configuration.orientation ==
                         android.content.res.Configuration.ORIENTATION_LANDSCAPE, pads, panel.hostName)
                     val eligible = foreground && dock && !settings && !console && panel.shutdownReview == null &&
@@ -555,6 +615,7 @@ class MainActivity : ComponentActivity() {
                     BackHandler(settings, close)
                     val tv = displayId != null && configuration.orientation ==
                         android.content.res.Configuration.ORIENTATION_LANDSCAPE
+                    if (tv && !console) Immersive(window)
                     BackHandler(tv && controls && !settings && !console && panel.confirmation == null &&
                         !panel.waiting && !panel.busy && panel.shutdownReview == null) { controls = false }
                     if (settings) Connections(panel, close, ::enableUpdates)
@@ -573,7 +634,8 @@ class MainActivity : ComponentActivity() {
                         }
                     } else if (tv && !controls && !panel.waiting && panel.confirmation == null &&
                         panel.shutdownReview == null) {
-                        TvHome(window, panel, pads, {
+                        TvHome(panel, pads, windowed && android.os.Build.VERSION.SDK_INT >= 34,
+                            fullscreenHint, { enterFullscreen(true) }, {
                             autoArmed = false
                             controls = true
                         }, {

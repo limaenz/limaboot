@@ -8,7 +8,7 @@
 
 ## DeX auto-start
 
-Connect the hub, monitor and one or more gamepads. Use extended DeX, open limaboot **on the monitor** in a landscape window and keep it in the foreground. Android must expose the display as a secondary presentation display and identify a physical gamepad. A phone in landscape or simple screen mirroring does not qualify.
+Connect the hub, monitor and one or more gamepads. Use extended DeX. A fresh launcher start on the phone can transfer to a single active public presentation display on Android 11 or later when a controller, a Windows connection and a paired name are present. This can show PC status on that display. Use only trusted displays. Active gaming and installation block transfer. For manual placement open limaboot **on the monitor** in a landscape window and keep it in the foreground. Android must expose the display as a secondary presentation display and identify a physical gamepad. A phone in landscape or simple screen mirroring does not qualify.
 
 The automatic path always requests **Desktop**. It checks the Windows service and Rubylight before launch. If Fedora is running, save your work and confirm the switch. If both outlets are off, choose the correct room and confirm power-on. Neither action runs automatically. Once startup is being tracked, **Cancel** stops automatic preparation. Leaving limaboot or changing displays, losing focus or disconnecting the last controller before launch cancels automatic waiting. Stopping gaming returns to the dashboard without immediately launching again.
 
