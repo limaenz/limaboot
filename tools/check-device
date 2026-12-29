@@ -5,6 +5,17 @@ cd "$(dirname "$0")/../android"
 serial=${1:?Supply exactly one Android serial}
 device=(adb -s "$serial")
 [[ $("${device[@]}" get-state) == device ]]
+# DeX can keep the system awake while Compose on the phone has no visible root.
+display=$("${device[@]}" shell dumpsys display)
+policy=$("${device[@]}" shell dumpsys window policy)
+if ! grep -Eq 'mBaseDisplayInfo=.*displayId 0,.* state ON,' <<< "$display"; then
+    echo "Wake the phone screen (display 0) before running QA. An active DeX display alone is insufficient." >&2
+    exit 1
+fi
+if ! grep -Eq '^[[:space:]]*showing=false[[:space:]]*$' <<< "$policy"; then
+    echo "Unlock the phone before running QA. Could not verify an unlocked keyguard." >&2
+    exit 1
+fi
 if "${device[@]}" shell pm list packages br.dev.estacao.qa | grep -q '^package:br.dev.estacao.qa'; then
     echo "Existing QA packages found. Use a clean QA target." >&2
     exit 1

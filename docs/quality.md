@@ -17,7 +17,7 @@ Run from the repository root with JDK 17, Python 3.10+, Android SDK 36, platform
 | Integration | StationTest, OutletsTest, update and session tests | Malformed responses fail closed. Storage, expiry, versions, update cancellation and reading windows are checked. |
 | Protocol E2E | SessionE2ETest | The JVM launches loopback Python fixtures, parses real HTTP responses, issues commands, checks replay rejection and confirms the selected outlet stays on. Real subprocess effects, sockets to Rubylight and outlet operations are mocked. Deployed TLS, Samsung services and live streaming are outside this gate. |
 | Packaging | Release R8, Android lint and tools/verify.py | Release APK under 2 MiB, valid archive, no private key files, no new permission names, no errors, no unreviewed lint categories, all required JVM suites present with no skipped cases. Review dependency and target SDK advisories separately. |
-| Android UI | `./tools/check-device SERIAL` | Supply one unlocked device. The runner installs only QA packages, refuses an existing QA install and removes its own packages on exit. Require an explicit passing instrumentation result. |
+| Android UI | `./tools/check-device SERIAL` | Supply one unlocked device with display 0 awake. The runner checks both before installation. The runner installs only QA packages, refuses an existing QA install and removes its own packages on exit. Require an explicit passing instrumentation result. |
 
 The Android suite checks the official Nightjar signature and shortcut when installed. It does not launch a stream. The Android suite uses the real composables with an isolated port. It injects logical window sizes, display changes, A presses and D-pad input. Cancel must receive confirmation focus. Down from Resume Desktop must reach the keep-on action. Actual HDMI, device rotation, controller mapping and task placement still require observation. Run the host gate before the device gate. Avoid running both builds concurrently.
 
@@ -62,7 +62,9 @@ No live power command or Windows game was run. A real player return, HDMI reconn
 
 The host gate passed 64 JVM tests, 14 Python agent tests, four placement tests and five PowerShell checks. Lint reported 15 advisories and no errors. Release, QA and QA instrumentation APKs compiled. RestartTest covers both rooms, loss of consent, transient PC or status vetoes, interrupted cycles, mismatched hubs, stale echoes and missing acknowledgements. The two-cycle test follows shutdown into a separately confirmed restart. All power operations were simulated. A local HTTP 503 fixture with immediate retry received two control POSTs and one protected command POST.
 
-The S25 FE was unavailable. The Android suite, physical restart, visible DeX focus changes, HDMI replacement and live player handoff were not run. The 5 W ceiling is an uncalibrated guard. No release was installed.
+On the S25 FE running Android 17 at a500978, the first run failed 15 of 18 tests with no Compose hierarchy. Display 0 was off while DeX was active. Waking the unlocked phone with HDMI still attached gave 18 passes in 20.039 seconds on the same commit. The existing virtual display was left alone. QA packages were removed after both runs.
+
+The installed signing certificate matched. An in-place update from 0.19.0 (23) to 0.20.0 (24) succeeded without clearing data. The dashboard had window focus on the 1920 × 1080, 60 Hz external display in freeform mode. The placement helper and a separate geometry check confirmed fullscreen without a caption. Automatic borderless entry remains open. The phone snapshot showed its launcher and TV capture failed. Outlet readings, account linkage, button focus and the visible route remain unverified. No live power command or player launch was attempted. The 5 W ceiling remains provisional.
 
 ## First owner-operated session
 
