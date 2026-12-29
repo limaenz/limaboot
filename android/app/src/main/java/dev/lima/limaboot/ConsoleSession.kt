@@ -32,6 +32,13 @@ internal class ConsoleSession {
     val active get() = phase in setOf(Phase.ACTIVE, Phase.RESUMING, Phase.STOPPING)
     val cleanup get() = phase == Phase.CLEANUP
 
+    val cancelOnStop get() = phase == Phase.PREPARING || phase == Phase.UPDATING
+
+    // Only a visible wait can survive focus loss. A relay cycle alone never qualifies.
+    fun holdingBoot(display: Int?, waiting: Boolean, ready: Boolean, confirming: Boolean) =
+        cancelOnStop && (waiting || ready || phase == Phase.UPDATING) && !confirming &&
+            display != null && attempt?.display == display
+
     fun begin(display: Int?, resume: Boolean = false): Attempt? {
         if (display == null || display <= 0 || phase != (if (resume) Phase.ACTIVE else Phase.IDLE)) return null
         phase = if (resume) Phase.RESUMING else Phase.PREPARING

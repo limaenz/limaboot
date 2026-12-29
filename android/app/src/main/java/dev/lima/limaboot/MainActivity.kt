@@ -98,9 +98,8 @@ class MainActivity : ComponentActivity() {
         }.onFailure { if (interactive) fullscreenHint = true }
     }
 
-    private fun holdingBoot() = (dockRequested || pendingPlay) &&
-        (panel.waiting || panel.launchDesktop || pendingPlay) && panel.confirmation == null &&
-        launchDisplay != null && launchDisplay == window.decorView.dockDisplay()
+    private fun holdingBoot() = flow.holdingBoot(window.decorView.dockDisplay(),
+        panel.waiting, panel.launchDesktop, panel.confirmation != null)
 
     override fun onResume() {
         super.onResume()
@@ -129,7 +128,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         // A visible but unfocused DeX window may keep checking. A hidden task cannot.
-        if (dockRequested || pendingPlay) {
+        if (flow.cancelOnStop) {
             flow.pause()
             panel.leaveDashboard()
         }

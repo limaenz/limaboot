@@ -232,17 +232,16 @@ internal class Panel(application: Application) : AndroidViewModel(application), 
                 if (item.action == "restart") {
                     val mapping = ids
                     notice = "Restarting outlet…"
-                    val result = restartOutlet(item.room, fresh, {
-                        session == startSession && mapping == ids && vpnConnected() && config.bothSystemsConfigured() && !inGrace()
-                    }, { read() }, { on ->
-                        if (on) {
-                            notice = "Restoring power…"
-                            markBoot()
-                        }
+                    val executor = PanelRestart(mapping, { session == startSession }, { ids },
+                        ::vpnConnected, { config }, ::inGrace)
+                    val result = executor.run(item.room, fresh, read = { read() }, markBoot = {
+                        notice = "Restoring power…"
+                        markBoot()
+                    }, switch = { fixed, room, on ->
                         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                            outlets.switch(mapping, item.room, on)
+                            outlets.switch(fixed, room, on)
                         }
-                    }, { delay(it) })
+                    }, pause = { delay(it) })
                     state = result.status
                     if (!result.completed) {
                         notice = result.status.restartNotice()
@@ -401,4 +400,23 @@ internal class Panel(application: Application) : AndroidViewModel(application), 
         launchDesktop = false
         return SystemClock.elapsedRealtime() <= desktopDeadline
     }
+}
+
+// Only the confirmed mapping is fixed. Recheck every veto before each relay command.
+internal class PanelRestart(
+    private val confirmed: Map<String, String>,
+    private val current: () -> Boolean,
+    private val mapping: () -> Map<String, String>,
+    private val vpn: () -> Boolean,
+    private val systems: () -> Map<Role, Access>,
+    private val grace: () -> Boolean
+) {
+    suspend fun run(room: String, fresh: Snapshot, read: suspend () -> Snapshot, markBoot: () -> Unit,
+                    switch: suspend (Map<String, String>, String, Boolean) -> Unit,
+                    pause: suspend (Long) -> Unit) = restartOutlet(room, fresh, authorized = {
+        current() && confirmed == mapping() && vpn() && systems().bothSystemsConfigured() && !grace()
+    }, read = read, switch = { on ->
+        if (on) markBoot()
+        switch(confirmed, room, on)
+    }, pause = pause)
 }

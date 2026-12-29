@@ -11,6 +11,8 @@ Run from the repository root with JDK 17, Python 3.10+, Android SDK 36, platform
 | Service | Python unittest suite in agent | Identity, challenge lifetime, replay, command failures, readings and energy tests pass using fakes. |
 | Display | Python unittest suite in android/tools | Reject inactive, ambiguous, mismatched, zero-size and internal tasks. Accept exact portrait and landscape bounds. A caption or nonzero inset fails the borderless check. |
 | Outlet restart | RestartTest and ConsoleSessionTest | Simulate both rooms, vetoes before and after off, stale echoes, missing acknowledgements, cancellation and explicit recovery. No write retries. |
+| Command replay | RelayBodyTest | The local 503 fixture receives two control POSTs and one one-shot command POST. |
+| Boot lifecycle | BootLifecycleTest | Revoke VPN, either system, session, room mapping or grace eligibility before each write. Mark boot only after verified off and before on, even when acknowledgment is lost. Check display loss, cancellation, focus return and stop decisions with simulated equipment. |
 | Decision tables | ConsoleSessionTest, PolicyTest and DockTest | All display, focus, rotation, room, action and boot combinations pass. |
 | Integration | StationTest, OutletsTest, update and session tests | Malformed responses fail closed. Storage, expiry, versions, update cancellation and reading windows are checked. |
 | Protocol E2E | SessionE2ETest | The JVM launches loopback Python fixtures, parses real HTTP responses, issues commands, checks replay rejection and confirms the selected outlet stays on. Real subprocess effects, sockets to Rubylight and outlet operations are mocked. Deployed TLS, Samsung services and live streaming are outside this gate. |
