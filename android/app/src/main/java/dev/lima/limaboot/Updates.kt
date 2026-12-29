@@ -12,6 +12,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import android.net.ConnectivityManager
 import androidx.core.content.edit
+import okhttp3.Call
+import okhttp3.Response
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
@@ -108,22 +110,61 @@ internal fun Context.scheduleChecks() {
         .setRequiresDeviceIdle(true).setPersisted(true).setPeriodic(TimeUnit.DAYS.toMillis(1)).build())
 }
 
+// Keep cancellation tied to the socket until the entire body has been consumed.
+internal suspend fun <T> Call.readCancellable(block: (Response) -> T): T = coroutineScope {
+    val closer = launch(start = CoroutineStart.UNDISPATCHED) {
+        try {
+            awaitCancellation()
+        } finally {
+            this@readCancellable.cancel()
+        }
+    }
+    try {
+        ensureActive()
+        execute().use(block)
+    } finally {
+        closer.cancel()
+    }
+}
+
+internal class UpdateFiles(directory: File) {
+    val apk = File(directory, "nightjar.apk")
+    val partial = File(directory, "nightjar.part")
+
+    // Only called while holding the download lock. Never touch another app cache entry.
+    fun clean(current: String?, asset: Artifact?, digest: String?): Boolean {
+        partial.delete()
+        val ready = current != null && asset != null && newerVersion(current, asset.version) &&
+            asset.digest == digest && apk.isFile && apk.length() == asset.size
+        if (!ready) apk.delete()
+        return ready
+    }
+}
+
+internal fun withinDay(now: Long, last: Long) =
+    last > 0 && now - last in 0L until TimeUnit.DAYS.toMillis(1)
+
 // The periodic worker only stages bytes. Installation is serialized with the foreground launcher.
 internal suspend fun Context.prepareUpdate(status: (String) -> Unit): Pair<Artifact, File>? =
     withContext(Dispatchers.IO) {
         lock.withLock {
-            val current = installedClient()?.versionName ?: return@withLock null
             val prefs = updatePrefs()
             val now = System.currentTimeMillis()
-            val file = File(cacheDir, "nightjar.apk")
-            val age = now - prefs.getLong("checked", 0)
-            val cached = prefs.getString("release", null)?.let { artifact(JSONObject(it)) }
-            val asset = if (age in 0L until TimeUnit.DAYS.toMillis(1)) cached else {
+            val files = UpdateFiles(cacheDir)
+            val cached = runCatching {
+                prefs.getString("release", null)?.let { artifact(JSONObject(it)) }
+            }.getOrNull()
+            val current = installedClient()?.takeIf { it.trusted() }?.versionName
+            val digest = prefs.getString("digest", null)
+            val ready = files.clean(current, cached, digest)
+            if (current == null || updateInGame() || Installer.committed ||
+                withinDay(now, prefs.getLong("defer", 0))) return@withLock null
+            val asset = if (cached != null && withinDay(now, prefs.getLong("checked", 0))) cached else {
                 if (!unmetered()) return@withLock null
                 status("Checking dependencies…")
                 val request = Request.Builder()
                     .url("https://api.github.com/repos/RamazanKara/nightjar/releases/latest").build()
-                val json = releases.newCall(request).execute().use { response ->
+                val json = releases.newCall(request).readCancellable { response ->
                     check(response.isSuccessful)
                     JSONObject(response.peekBody(524288).string())
                 }
@@ -134,19 +175,24 @@ internal suspend fun Context.prepareUpdate(status: (String) -> Unit): Pair<Artif
                     .put("prerelease", false).put("assets", org.json.JSONArray().put(entry))
                 prefs.edit { putString("release", record.toString()); putLong("checked", now) }
                 found
-            } ?: return@withLock null
+            }
+            val file = files.apk
             if (!newerVersion(current, asset.version)) {
                 file.delete()
                 return@withLock null
             }
-            val job = currentCoroutineContext().job
-            status("Updating dependencies…")
-            if (file.length() == asset.size && prefs.getString("digest", "") == asset.digest)
-                return@withLock asset to file
+            if (ready && cached == asset) return@withLock asset to file
+            file.delete()
+            if (!packageManager.canRequestPackageInstalls()) {
+                withContext(Dispatchers.Main) { Installer.permissionNeeded = true }
+                return@withLock null
+            }
             if (!unmetered()) return@withLock null
-            val partial = File(cacheDir, "nightjar.part")
+            val job = currentCoroutineContext().job
+            val partial = files.partial
+            status("Updating dependencies…")
             try {
-                downloads.newCall(Request.Builder().url(asset.url).build()).execute().use { response ->
+                downloads.newCall(Request.Builder().url(asset.url).build()).readCancellable { response ->
                     check(response.isSuccessful)
                     requireNotNull(response.body).byteStream().use { input ->
                         var nextCheck = 0L

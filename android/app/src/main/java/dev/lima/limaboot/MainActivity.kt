@@ -281,6 +281,9 @@ class Panel(application: Application) : AndroidViewModel(application) {
         notice = ""
     }
 
+    fun desktopStillReady() = state.readyForDesktop() &&
+        SystemClock.elapsedRealtime() <= desktopDeadline
+
     fun consumeDesktop(): Boolean {
         launchDesktop = false
         return SystemClock.elapsedRealtime() <= desktopDeadline
@@ -392,7 +395,13 @@ class MainActivity : ComponentActivity() {
         }
         val client = NIGHTJAR_PACKAGE
         val target = streamTarget(panel.hostName, if (desktop) "Desktop" else panel.gameTitle, library)
-        val screen = window.decorView.display ?: return
+        val screen = window.decorView.display
+        if (screen == null) {
+            gaming.stop()
+            syncGaming()
+            panel.notice = "Display disconnected. Reconnect and try again."
+            return
+        }
         val options = ActivityOptions.makeBasic().setLaunchDisplayId(screen.displayId)
         if (screen.displayId != Display.DEFAULT_DISPLAY) options.launchBounds = Rect()
         fun launch(intent: Intent?) = intent != null && runCatching {
@@ -470,12 +479,12 @@ class MainActivity : ComponentActivity() {
                             pendingPlay = null
                             if ((!next.desktop || eligible) && !settings && panel.confirmation == null &&
                                 panel.shutdownReview == null && !panel.busy && !panel.waiting) {
-                                if (next.desktop) {
-                                    // Recheck Rubylight after a potentially long update.
+                                if (next.desktop && !panel.desktopStillReady()) {
+                                    // Recheck Rubylight only if the prior probe expired.
                                     autoQueued = true
                                     panel.watch(Role.WINDOWS, play = true)
                                 } else if (next.withoutSilence) play(next.library)
-                                else toggleGaming(next.library)
+                                else toggleGaming(next.library, next.desktop)
                             }
                         }
                     }

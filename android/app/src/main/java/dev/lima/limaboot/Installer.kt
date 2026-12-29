@@ -14,7 +14,7 @@ import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
 @Suppress("DEPRECATION")
-private fun PackageInfo.trusted() = packageName == NIGHTJAR_PACKAGE && signatures?.singleOrNull()?.let {
+internal fun PackageInfo.trusted() = packageName == NIGHTJAR_PACKAGE && signatures?.singleOrNull()?.let {
     MessageDigest.getInstance("SHA-256").digest(it.toByteArray()).digestHex() == SIGNER
 } == true
 
@@ -55,7 +55,6 @@ internal object Installer {
         permissionNeeded = false
         work = scope.launch(start = CoroutineStart.LAZY) {
             try {
-                if (!setup && now - app.updatePrefs().getLong("defer", 0) in 0 until TimeUnit.DAYS.toMillis(1)) return@launch
                 val pair = if (setup) null else app.prepareUpdate { label ->
                     scope.launch { if (running && !paused) status = label }
                 } ?: return@launch
@@ -84,7 +83,7 @@ internal object Installer {
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                status = "Update deferred"
+                if (coroutineContext.isActive) status = "Update deferred"
             } finally {
                 if (!committed && work === coroutineContext.job) {
                     if (session >= 0) abandon(app)
@@ -152,9 +151,9 @@ internal object Installer {
             abandon(context)
             context.updatePrefs().edit { putLong("defer", System.currentTimeMillis()) }
         } else {
-            File(context.cacheDir, "nightjar.apk").delete()
             context.updatePrefs().edit { remove("defer") }
         }
+        File(context.cacheDir, "nightjar.apk").delete()
         session = -1
         work?.cancel()
         approval = null
@@ -178,8 +177,10 @@ internal object Installer {
 
     fun failedApproval(context: Context) = finish(context, false)
 
-    fun skip() {
-        if (!committed) work?.cancel()
+    fun skip(context: Context) {
+        if (committed) return
+        context.updatePrefs().edit { putLong("defer", System.currentTimeMillis()) }
+        work?.cancel()
     }
 }
 
