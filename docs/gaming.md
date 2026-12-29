@@ -3,7 +3,7 @@
 ## Set up once
 
 1. Pair Nightjar with Rubylight on Windows. Open the PC in Nightjar so its library is cached. Test Desktop once. On a TV, put the TV in Game mode and run Nightjar full screen on the intended display.
-2. Enter the exact paired PC name in **Connections**. The streaming target is always Desktop. Only the external landscape dashboard offers gaming. Rotating the phone keeps the regular PC controls.
+2. Enter the exact paired PC name in **Connections**. The streaming target is always Desktop. The external dashboard offers gaming in portrait and landscape. Rotating the phone keeps the regular PC controls.
 3. Allow **Do Not Disturb** access when prompted on the first start. Return to the external dashboard and select **Start gaming** again. Android 15 or later is required for the interruption rule.
 
 ## DeX auto-start
@@ -12,13 +12,13 @@ On Samsung phones, create a routine with **Samsung DeX → Started** and **Open 
 
 Select **Start gaming**. With both outlets off, select the connected room and confirm power first. With Fedora active, confirm the restart after saving work. With an energized outlet and an unreachable computer, the app only waits. It never cycles the relay. Once Windows and Rubylight respond, limaboot requests **Desktop** on the same display. Cancel stops monitoring. It cannot undo an accepted power command.
 
-The app requires a Samsung device, an active, public secondary presentation display with hardware product information, and a landscape window. This is a conservative check. Android does not provide a portable guarantee of DeX mode. Some adapters omit product information. In that case only PC controls appear. Use extended DeX and a single connected screen.
+The app requires a Samsung device, an active, public secondary presentation display with hardware product information and support for the interruption rule. This is a conservative check. Android does not provide a portable guarantee of DeX mode. Some adapters omit product information. In that case only PC controls appear. Use extended DeX and a single connected screen.
 
 ## Controller navigation
 
 Use the D-pad to move, A to choose a focused action and B to go back in limaboot. The app handles these keys only in its own window. The confirmation dialog starts on Cancel. Leaving preparation cancels further monitoring, even when an already accepted power request is still running.
 
-After leaving Nightjar, return to limaboot. The active session puts **Return to Nightjar** first, then **End session and keep PC on** and **Stop gaming**. After HDMI loss only session cleanup and the shutdown choice remain. The app never captures the Guide key or reroutes input from a running stream.
+After leaving Nightjar, return to limaboot. The active session puts **Resume Desktop** first, then **End session and keep PC on** and **Stop gaming**. After HDMI loss only session cleanup and the shutdown choice remain. The app never captures the Guide key or reroutes input from a running stream.
 
 ## Play and return
 
@@ -26,7 +26,7 @@ Android and DeX decide window placement. Nightjar owns full screen during playba
 
 The gaming rule requests silence for notifications, calls and repeat callers, suppresses visual interruptions and allows media and alarms. It does not reject calls, disable the SIM, change headset profiles, stop other modes or override emergency alerts. Other active rules can still mute media. No notification reader, accessibility service or background polling is required.
 
-Open the [Nightjar Control Center](https://github.com/RamazanKara/nightjar/blob/v8.1.7/docs/controls.md#the-control-center) with Android Back or press and release **Start + Back + LB + RB** together using the default controller mapping. Choose **Leave** to disconnect. Check the per-game and host exit policies first. If the menu offers **Quit game**, save progress before confirming. Return to limaboot in Recents and tap **Stop gaming**. For a tracked Windows session, confirm shutdown or choose **End session and keep PC on**. Shutdown requires a fresh challenge from the same Windows agent instance. An unverified session only restores the phone. Neither option cuts outlet power. A PC shut down with an energized outlet may need a manual power-on or a separately verified power reset. If you just switch apps, [Nightjar 8.1.7](https://github.com/RamazanKara/nightjar/blob/v8.1.7/app/src/main/java/com/limelight/GameBackground.java) can keep an eligible stream for two minutes. Picture in picture or a visible second window can keep it active longer. Use **Return to Nightjar** to bring the client forward.
+Open the [Nightjar Control Center](https://github.com/RamazanKara/nightjar/blob/v8.1.7/docs/controls.md#the-control-center) with Android Back or press and release **Start + Back + LB + RB** together using the default controller mapping. Choose **Leave** to disconnect. Check the per-game and host exit policies first. If the menu offers **Quit game**, save progress before confirming. If the desktop does not return to limaboot, select it in Recents. Tap **Stop gaming**. For a tracked Windows session, confirm shutdown or choose **End session and keep PC on**. Shutdown requires a fresh challenge from the same Windows agent instance. An unverified session only restores the phone. Neither option cuts outlet power. A PC shut down with an energized outlet may need a manual power-on or a separately verified power reset. If you just switch apps, [Nightjar 8.1.7](https://github.com/RamazanKara/nightjar/blob/v8.1.7/app/src/main/java/com/limelight/GameBackground.java) can keep an eligible stream for two minutes. Picture in picture or a visible second window can keep it active longer. Use **Resume Desktop** to open the paired Desktop directly after a new Windows identity and Rubylight check. The check times out after 15 seconds. A failed check leaves the session controls available. No power request is sent.
 
 If the launcher fails, limaboot attempts to remove its rule immediately. Reopening the app checks for an existing session. A six-hour inexact alarm is a fallback for forgotten sessions. Android can delay it, and force-stop can cancel it. After reboot the app requests cleanup. If you revoke access mid-session, turn off **limaboot gaming** in Android's Modes or Do Not Disturb settings, or restore access and reopen limaboot.
 

@@ -20,9 +20,9 @@ Use one desktop with auto-hide for status bar and taskbar, HDMI audio and the [S
 
 ## Display and interaction
 
-The phone and monitor share one power dashboard. A narrow window stacks the PC and outlet sections. A wide window uses two columns. The DeX dashboard adds the Desktop action and controller count. Check fit draws a white edge, 2.5% and 5% inset guides and a circle. Missing edges can indicate cropping. A stretched circle suggests nonuniform scaling. A 1920 × 1080 task may still have a desktop caption.
+The phone and monitor share one power dashboard. A narrow window stacks the PC and outlet sections. A wide window uses two columns. The DeX dashboard adds the Desktop action. Open the monitor icon for **Display and controls**. It shows the safe area in window pixels and the detected controller count. **Check fit** draws a white edge, 2.5% and 5% inset guides and a circle. Missing edges can indicate cropping. A stretched circle suggests nonuniform scaling. A 1920 × 1080 task may still have a desktop caption.
 
-Use **Full screen** when available. If the caption remains, use the Samsung window menu. [Placement diagnostics](dex-platform.md#field-notes-and-reproducible-checks) distinguish full bounds from a fullscreen task. The optional development helper is not part of the daily flow. Recheck after reconnection.
+Use **Display and controls → Full screen** when available. If the caption remains, use the Samsung window menu. [Placement diagnostics](dex-platform.md#field-notes-and-reproducible-checks) distinguish full bounds from a fullscreen task. The optional development helper is not part of the daily flow. Recheck after reconnection.
 
 ## Match the TV and stream
 

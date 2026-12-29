@@ -75,6 +75,6 @@ internal fun supportsDock(samsung: Boolean, physicalSink: Boolean, id: Int, acti
                           presentation: Boolean, privateScreen: Boolean) =
     samsung && physicalSink && id > 0 && active && presentation && !privateScreen
 
-internal fun canHandoff(requested: Int?, current: Int?, landscape: Boolean,
+internal fun canHandoff(requested: Int?, current: Int?, supported: Boolean,
                         foreground: Boolean, focused: Boolean) =
-    requested != null && requested > 0 && requested == current && landscape && foreground && focused
+    requested != null && requested > 0 && requested == current && supported && foreground && focused

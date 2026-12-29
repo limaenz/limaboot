@@ -15,7 +15,7 @@ def focused_task(dump, package):
         if display <= 0 or not re.search(r"mCurrentFocus=Window\{[^\n]* u0 " + re.escape(package) + "/", block):
             continue
         size = re.search(r" cur=(\d+)x(\d+) ", block)
-        if not size or int(size[1]) <= int(size[2]):
+        if not size or min(int(size[1]), int(size[2])) <= 0:
             continue
         for task in re.finditer(r"(?m)^ +\* Task\{\S+ #(\d+) type=standard A=\d+:" +
                                 re.escape(package) + r" U=0 .*?visible=true visibleRequested=true .*?mode=(\w+)[^\n]*\n"
@@ -25,7 +25,7 @@ def focused_task(dump, package):
                     and task[4] == f"[0,0][{size[1]},{size[2]}]")
             matches.append((display, int(task[1]), task[2], full))
     if len(matches) != 1:
-        raise ValueError("Focus one matching window on a landscape external display.")
+        raise ValueError("Focus one matching window on an external display.")
     return matches[0]
 
 

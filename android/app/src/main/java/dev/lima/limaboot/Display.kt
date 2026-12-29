@@ -74,8 +74,36 @@ internal fun DisplayFit(close: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("${pixels.width} × ${pixels.height}", fontSize = 28.sp, fontWeight = FontWeight.Medium)
             Text("Check all four edges and the circle", color = ash)
-            androidx.compose.material3.Button(close, Modifier.focusRequester(focus)) { Text("Done") }
+            androidx.compose.material3.Button(close, Modifier.focusRequester(focus).padSelect(close)) { Text("Done") }
         }
     }
     LaunchedEffect(Unit) { focus.requestFocus() }
+}
+
+@Composable
+internal fun DisplayMenu(width: Int, height: Int, pads: Int, windowed: Boolean,
+                         close: () -> Unit, fit: () -> Unit, fullscreen: () -> Unit) {
+    androidx.activity.compose.BackHandler(onBack = close)
+    val focus = remember { FocusRequester() }
+    Box(Modifier.fillMaxSize().background(Color.Black).padBack(close), contentAlignment = Alignment.Center) {
+        Column(Modifier.widthIn(max = 480.dp).fillMaxWidth().verticalScroll(rememberScrollState())
+            .enterPanel().padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                RoundControl(Symbol.Back, "Back", click = close)
+                Text("Display and controls", fontSize = 22.sp, fontWeight = FontWeight.Medium)
+            }
+            Section("SAFE AREA", "$width × $height px")
+            val check = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+            androidx.compose.material3.OutlinedButton(fit, check.focusRequester(focus).padSelect(fit)) {
+                Text("Check fit")
+            }
+            if (windowed) androidx.compose.material3.OutlinedButton(fullscreen, check.padSelect(fullscreen)) {
+                Text("Full screen")
+            }
+            Section("CONTROLLERS", "$pads connected")
+            Text("Use the D-pad to move, A to select and B to go back.", color = ash)
+            Text("To leave a stream, press Start + Back + LB + RB, then choose Leave.", color = ash)
+        }
+    }
+    InitialFocus(focus, true)
 }

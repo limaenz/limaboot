@@ -60,6 +60,30 @@ class DashboardTest {
         }
     }
 
+    @Test fun desktopUsesOnlyThePairedTarget() {
+        val intent = desktopIntent("  target  ")
+        assertEquals("com.butterpollo.client", intent.component?.packageName)
+        assertEquals("com.limelight.ShortcutTrampoline", intent.component?.className)
+        assertEquals("target", intent.getStringExtra("Name"))
+        assertEquals("Desktop", intent.getStringExtra("AppName"))
+        assertEquals(setOf("Name", "AppName"), intent.extras!!.keySet())
+        assertEquals(0, intent.flags)
+        assertNull(intent.data)
+        assertTrue(runCatching { desktopIntent("  ") }.isFailure)
+    }
+
+    @Test fun externalResizeNeverDuplicatesOrStartsAnAction() {
+        external = true
+        render()
+        for ((w, h) in listOf(360 to 720, 840 to 380, 540 to 540, 320 to 590)) {
+            ui.runOnIdle { width = w; height = h }
+            ui.onAllNodesWithText("Start gaming").assertCountEquals(1)
+            ui.onNodeWithText("Start gaming").performScrollTo().assertIsDisplayed()
+            ui.onNodeWithText("Shut down").performScrollTo().assertIsDisplayed()
+            ui.runOnIdle { assertNull(panel.confirmation); assertEquals(0, starts) }
+        }
+    }
+
     @Test fun phoneRotationKeepsPowerActionsWithoutGaming() {
         render()
         for ((w, h) in listOf(360 to 740, 760 to 360, 320 to 640)) {
@@ -136,10 +160,24 @@ class DashboardTest {
         width = 960
         height = 540
         render()
-        ui.onNodeWithText("Check fit").performClick()
+        ui.onNodeWithContentDescription("Display and controls").performClick()
+        ui.onNodeWithText("1 connected").assertIsDisplayed()
+        ui.onNodeWithText("Check fit").assertIsFocused().performKeyInput { pressKey(Key.ButtonA) }
         ui.onNodeWithText("Start gaming").assertDoesNotExist()
         ui.onNodeWithText("Done").performClick()
         ui.onNodeWithText("Start gaming").assertIsDisplayed()
+        ui.runOnIdle { assertEquals(0, starts) }
+    }
+
+    @Test fun disconnectClosesDisplayToolsWithoutLaunchingAnything() {
+        external = true
+        render()
+        ui.onNodeWithContentDescription("Display and controls").performClick()
+        ui.onNodeWithText("Check fit").assertIsDisplayed()
+        ui.runOnIdle { external = false }
+        ui.onNodeWithText("Check fit").assertDoesNotExist()
+        ui.onNodeWithContentDescription("Display and controls").assertDoesNotExist()
+        ui.onNodeWithText("Switch to Fedora").assertIsDisplayed()
         ui.runOnIdle { assertEquals(0, starts) }
     }
 
@@ -149,6 +187,7 @@ class DashboardTest {
         panel.state = Snapshot(listOf(hub))
         render()
         ui.onAllNodesWithText("Office")[0].performClick()
+        ui.runOnIdle { width = 820; height = 360 }
         ui.onNodeWithText("Power on").assertIsEnabled()
         ui.runOnIdle {
             panel.state = Snapshot(listOf(hub.copy(plugs = hub.plugs + ("office" to Plug("on", 0.0, "")))))
@@ -164,10 +203,10 @@ class DashboardTest {
         ui.setContent {
             MaterialTheme(colorScheme = stationColors) {
                 SessionControls(0, false, true, false, { error("Unexpected shutdown") },
-                    { exits++ }, { error("Unexpected resume") })
+                    { exits++ }) { error("Unexpected resume") }
             }
         }
-        ui.onNodeWithText("Return to Nightjar").assertDoesNotExist()
+        ui.onNodeWithText("Resume Desktop").assertDoesNotExist()
         ui.onNodeWithText("Start gaming").assertDoesNotExist()
         ui.onNodeWithText("End session and keep PC on").performScrollTo().performClick()
         ui.runOnIdle { assertEquals(1, exits) }
@@ -189,10 +228,10 @@ class DashboardTest {
         ui.setContent {
             MaterialTheme(colorScheme = stationColors) {
                 SessionControls(2, true, true, false, { error("Unexpected shutdown") },
-                    { exits++ }, { error("Unexpected resume") })
+                    { exits++ }) { error("Unexpected resume") }
             }
         }
-        ui.onNodeWithText("Return to Nightjar").assertIsFocused()
+        ui.onNodeWithText("Resume Desktop").assertIsFocused()
             .performKeyInput { pressKey(Key.DirectionDown) }
         ui.onNodeWithText("End session and keep PC on").assertIsFocused()
             .performKeyInput { pressKey(Key.ButtonA) }

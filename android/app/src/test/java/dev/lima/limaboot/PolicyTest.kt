@@ -22,12 +22,28 @@ class PolicyTest {
         assertEquals(2, allowed)
     }
 
-    @Test fun handoffRejectsRotationDisconnectReplacementAndBackground() {
+    @Test fun handoffRejectsUnsupportedDisconnectReplacementAndBackground() {
         val ids = listOf(null, -1, 0, 11, 12)
-        for (old in ids) for (new in ids) for (landscape in bits) for (active in bits) for (focus in bits) {
-            val allowed = old in listOf(11, 12) && old == new && landscape && active && focus
-            assertEquals(allowed, canHandoff(old, new, landscape, active, focus))
+        for (old in ids) for (new in ids) for (supported in bits) for (active in bits) for (focus in bits) {
+            val allowed = old in listOf(11, 12) && old == new && supported && active && focus
+            assertEquals(allowed, canHandoff(old, new, supported, active, focus))
         }
+    }
+
+    @Test fun reconnectRequiresOriginalWindowsAndFreshStream() {
+        for (instance in listOf(null, "", "other", "w")) for (stream in bits) for (errors in bits) {
+            val result = Snapshot(listOf(windows.copy(streamPort = stream)),
+                if (errors) listOf("error") else emptyList())
+            assertEquals(instance == "w" && stream && !errors, result.canResumeDesktop(instance))
+        }
+        assertFalse(Snapshot(listOf(windows, windows.copy(role = Role.FEDORA))).canResumeDesktop("w"))
+        assertFalse(Snapshot().canResumeDesktop("w"))
+    }
+
+    @Test fun verticalAndSquareWindowsStackControls() {
+        assertFalse(useColumns(900f, 1600f))
+        assertFalse(useColumns(1080f, 1080f))
+        assertTrue(useColumns(1280f, 720f))
     }
 
     @Test fun relayTruthTableIncludesBrokenAndDuplicateData() {

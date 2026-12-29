@@ -18,7 +18,7 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 
-fun useColumns(width: Float, height: Float) = width >= 730f || width >= 580f && width > height
+fun useColumns(width: Float, height: Float) = width >= 580f && width > height
 
 enum class Role(val id: String, val title: String) {
     WINDOWS("windows", "Windows 11"), FEDORA("fedora", "Fedora"), PLUGS("plugs", "Smart plugs")

@@ -17,11 +17,16 @@ class PlacementTest(unittest.TestCase):
         for dump in (caption, DUMP.replace("[0,0]", "[0,40]"), DUMP.replace("fullscreen", "freeform")):
             self.assertFalse(focused_task(dump, APP)[3])
 
-    def test_skip_phone_wrong_app_multiple_windows_and_portrait(self):
+    def test_skip_phone_wrong_app_multiple_windows_and_zero_dimensions(self):
         for dump in (DUMP.replace("Id=42", "Id=0"), DUMP.replace(APP, "other", 1),
-                     DUMP + DUMP, DUMP.replace("1920x1080", "1080x1920")):
+                     DUMP + DUMP, DUMP.replace("1920x1080", "0x1920")):
             with self.assertRaises(ValueError):
                 focused_task(dump, APP)
+
+    def test_portrait_bounds_must_match(self):
+        portrait = DUMP.replace("1920x1080", "1080x1920")
+        self.assertFalse(focused_task(portrait, APP)[3])
+        self.assertTrue(focused_task(portrait.replace("1920,1080", "1080,1920"), APP)[3])
 
     def test_ambiguous_and_incomplete_dumps_are_rejected(self):
         for dump in (DUMP.replace(" u0 ", " u10 "), DUMP.replace("visible=true", "visible=false"),

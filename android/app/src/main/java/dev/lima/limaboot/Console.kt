@@ -55,12 +55,13 @@ internal fun controllerCount(): Int {
 
 @Composable
 internal fun SessionControls(pads: Int, canResume: Boolean, canShutdown: Boolean,
-                             cleanup: Boolean, stop: () -> Unit, endOnly: () -> Unit, resume: () -> Unit) {
+                             cleanup: Boolean, stop: () -> Unit, endOnly: () -> Unit, message: String = "", resume: () -> Unit) {
     val focus = remember { FocusRequester() }
     ConsoleFrame(pads, if (cleanup) "Restore sound" else "Gaming", "") {
+        if (message.isNotBlank() && !cleanup) Text(message, color = ash)
         if (cleanup) Text("Restore Do Not Disturb access to clear the gaming rule.", color = ash)
         if (canResume && !cleanup) {
-            GamingButton("Return to Nightjar", false, Modifier.focusRequester(focus), click = resume)
+            GamingButton("Resume Desktop", false, Modifier.focusRequester(focus), click = resume)
         }
         if (canShutdown && !cleanup) {
             OutlinedButton(endOnly, Modifier.fillMaxWidth().heightIn(min = 56.dp).padSelect(endOnly)) {

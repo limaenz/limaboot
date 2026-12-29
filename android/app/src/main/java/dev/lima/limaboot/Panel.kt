@@ -227,6 +227,11 @@ internal class Panel(application: Application) : AndroidViewModel(application), 
     override var pendingGoal by mutableStateOf<Role?>(null)
         private set
 
+    suspend fun checkDesktop(instance: String?): Boolean {
+        if (busy || waiting || instance.isNullOrBlank() || Role.WINDOWS !in config) return false
+        return read(probeStream = true, pcOnly = true).canResumeDesktop(instance)
+    }
+
     fun stopSession(instance: String?) {
         if (busy || waiting) return
         backgroundRead?.cancel()

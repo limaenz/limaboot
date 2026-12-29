@@ -3,7 +3,6 @@ package dev.lima.limaboot
 import android.app.ActivityOptions
 import android.graphics.Rect
 import android.view.Display
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalWindowInfo
 import android.content.Intent
 import android.os.Bundle
@@ -18,6 +17,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 
 class MainActivity : ComponentActivity() {
     private val panel by viewModels<Panel>()
@@ -29,7 +29,10 @@ class MainActivity : ComponentActivity() {
     private var needsCleanup by mutableStateOf(false)
     private val console get() = inGame || needsCleanup
 
+    private var reconnect by mutableStateOf<Int?>(null)
+    private var sessionMessage by mutableStateOf("")
     private var stopping by mutableStateOf(false)
+    private var lastTarget: Int? = null
     private var launchDisplay: Int? = null
     private var dockRequested by mutableStateOf(false)
 
@@ -109,6 +112,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onPause() {
+        reconnect = null
         stopping = false
         dockRequested = false
         Installer.pause()
@@ -127,7 +131,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun validDock() = canHandoff(launchDisplay, window.decorView.dockDisplay(),
-        resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE,
+        gaming.supported,
         foreground, hasWindowFocus())
 
     private fun restorePhone() {
@@ -178,17 +182,19 @@ class MainActivity : ComponentActivity() {
 
     private fun moveToMonitor(id: Int) {
         val target = window.decorView.availableMonitor()
-        if (!foreground || target == null || target.displayId != id || gaming.pending ||
+        if (!foreground || target == null || target.displayId != id || needsCleanup || stopping ||
             panel.busy || panel.waiting || Installer.running) {
             panel.notice = "Display unavailable. Try again."
             return
         }
+        lastTarget = id
         if (!openDashboard(target)) panel.notice = "Open limaboot on the connected display."
     }
 
     private fun openDashboard(target: Display): Boolean =
         runCatching {
             val intent = Intent(this, MainActivity::class.java).apply {
+                putExtra("target", target.displayId)
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
             }
             startActivity(intent, displayOptions(target).toBundle())
@@ -198,26 +204,22 @@ class MainActivity : ComponentActivity() {
     private fun launchClient(resume: Boolean) {
         val screen = window.decorView.display
         val launched = validDock() && screen != null && runCatching {
-            val intent = if (resume) requireNotNull(packageManager.getLaunchIntentForPackage(NIGHTJAR_PACKAGE))
-            else Intent(Intent.ACTION_VIEW).apply {
-                setClassName(NIGHTJAR_PACKAGE, "com.limelight.ShortcutTrampoline")
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                putExtra("Name", panel.hostName)
-                putExtra("AppName", "Desktop")
-            }
-            startActivity(intent, displayOptions(screen).toBundle())
+            sessionMessage = ""
+            startActivity(desktopIntent(panel.hostName), displayOptions(screen).toBundle())
         }.isSuccess
         if (!launched) {
             if (!resume) {
                 gaming.stop()
                 syncGaming()
             }
-            panel.notice = "Check the connected display and Nightjar."
+            if (resume) sessionMessage = "Check the connected display and Nightjar."
+            else panel.notice = "Check the connected display and Nightjar."
         }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        lastTarget = intent.getIntExtra("target", -1).takeIf { it > 0 }
         // Route only a fresh launcher entry. Returning from Nightjar or editing settings
         // must never move a session to a newly connected display.
         if (android.os.Build.VERSION.SDK_INT >= 30 && display?.displayId == Display.DEFAULT_DISPLAY &&
@@ -256,16 +258,15 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     }
-                    val configuration = LocalConfiguration.current
-                    val tv = displayId != null && configuration.orientation ==
-                        android.content.res.Configuration.ORIENTATION_LANDSCAPE && gaming.supported
+                    val tv = displayId != null && gaming.supported
                     val pads = if (tv) controllerCount() else 0
                     val external = tv && focused
                     val monitor = if (foreground && displayId == null) currentDock(window.decorView, monitor = true) else null
-                    LaunchedEffect(monitor, focused, panel.busy, Installer.running) {
-                        if (monitor != null && focused && !settings && !console &&
+                    LaunchedEffect(monitor, focused, panel.busy, panel.waiting, Installer.running, settings, console) {
+                        if (monitor != null && focused && !settings && !needsCleanup && !stopping &&
+                            monitor != lastTarget &&
                             panel.confirmation == null && panel.shutdownReview == null &&
-                            shouldMoveToTv(panel.hostName, !gaming.pending && !Installer.running &&
+                            shouldMoveToTv(panel.hostName, !Installer.running &&
                                 Role.WINDOWS in panel.config && !panel.busy && !panel.waiting)) {
                             moveToMonitor(monitor)
                         }
@@ -319,6 +320,26 @@ class MainActivity : ComponentActivity() {
                             syncGaming()
                         }
                     }
+                    LaunchedEffect(reconnect, displayId, focused, foreground, inGame) {
+                        val target = reconnect ?: return@LaunchedEffect
+                        val instance = gaming.instance
+                        if (target != displayId || !foreground || !focused || !inGame || !validDock()) {
+                            reconnect = null
+                            return@LaunchedEffect
+                        }
+                        val ready = kotlinx.coroutines.withTimeoutOrNull(15_000) {
+                            panel.checkDesktop(instance)
+                        } == true
+                        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                        if (reconnect != target) return@LaunchedEffect
+                        reconnect = null
+                        if (ready && validDock() && gaming.instance == instance && gaming.reconcile()) {
+                            launchClient(true)
+                        } else {
+                            syncGaming()
+                            sessionMessage = "Could not verify this Windows session. Check the PC and connection."
+                        }
+                    }
                     val close = { settings = false; panel.refresh() }
                     DisposableEffect(settings) {
                         if (settings) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
@@ -338,13 +359,17 @@ class MainActivity : ComponentActivity() {
                             pendingPlay = false
                             panel.leaveDashboard()
                         }
+                    } else if (reconnect != null) {
+                        Preparing(pads, panel.hostName, "Checking Desktop…") { reconnect = null }
                     } else if (console) {
                         BackHandler { moveTaskToBack(true) }
-                        SessionControls(pads, tv, gaming.instance != null, needsCleanup,
+                        SessionControls(pads, tv && gaming.instance != null, gaming.instance != null, needsCleanup,
                             { if (inGame && gaming.instance != null) stopping = true else restorePhone() },
-                            ::restorePhone) {
-                            launchDisplay = displayId
-                            launchClient(true)
+                            ::restorePhone, message = sessionMessage) {
+                            if (reconnect == null && focused && tv) {
+                                launchDisplay = displayId
+                                reconnect = displayId
+                            }
                         }
                     } else Dashboard(panel, tv, pads, windowed, fullscreenHint, { enterFullscreen(true) }, {
                         panel.leaveDashboard()

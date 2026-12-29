@@ -55,6 +55,7 @@ fun Modifier.glass() = clip(RoundedCornerShape(22.dp))
 fun RoundControl(icon: Symbol, label: String, enabled: Boolean = true, click: () -> Unit) {
     Box(Modifier.size(48.dp).clip(CircleShape).background(Color.White.copy(alpha = .055f))
         .border(1.dp, hairline, CircleShape)
+        .then(if (enabled) Modifier.padSelect(click) else Modifier)
         .clickable(enabled = enabled, role = ButtonRole.Button, onClickLabel = label, onClick = click)
         .semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
         Glyph(icon, 21, if (enabled) Color.White else steel)
@@ -73,6 +74,8 @@ fun Section(title: String, detail: String? = null) {
 internal fun Dashboard(panel: DashboardPort, dex: Boolean, pads: Int, windowed: Boolean, hint: Boolean,
                        fullscreen: () -> Unit, settings: () -> Unit, play: (Confirmation?) -> Unit) {
     val enabled = !panel.busy && !panel.waiting && panel.confirmation == null
+    val selection = remember(panel.state.startRoute(), dex) { mutableStateOf<String?>(null) }
+    var displayMenu by remember(dex) { mutableStateOf(false) }
     var fit by remember(dex) { mutableStateOf(false) }
     if (fit) {
         DisplayFit { fit = false }
@@ -80,8 +83,15 @@ internal fun Dashboard(panel: DashboardPort, dex: Boolean, pads: Int, windowed: 
     }
     BoxWithConstraints(Modifier.fillMaxSize().enterPanel().safeDrawingPadding()) {
         val wide = useColumns(maxWidth.value, maxHeight.value)
-        val spacious = dex && maxWidth >= 960.dp && maxHeight >= 600.dp
+        val spacious = dex && wide && maxWidth >= 960.dp && maxHeight >= 600.dp
         if (spacious) VantaBackdrop()
+        if (displayMenu) {
+            val done = { displayMenu = false }
+            val size = constraints
+            DisplayMenu(size.maxWidth, size.maxHeight, pads, windowed, done,
+                { done(); fit = true }, { done(); fullscreen() })
+            return@BoxWithConstraints
+        }
         Column(Modifier.widthIn(max = if (spacious) 1520.dp else if (wide) 1024.dp else 540.dp)
             .fillMaxSize().align(Alignment.TopCenter)
             .padding(horizontal = if (spacious) 64.dp else 20.dp, vertical = if (spacious) 48.dp else 6.dp)) {
@@ -92,9 +102,7 @@ internal fun Dashboard(panel: DashboardPort, dex: Boolean, pads: Int, windowed: 
                 Text("limaboot", Modifier.weight(1f).widthIn(min = 90.dp),
                     fontSize = 21.sp, letterSpacing = (-.7).sp, fontWeight = FontWeight.SemiBold)
                 if (dex) {
-                    if (pads > 0) Text(if (pads == 1) "1 controller" else "$pads controllers", color = ash)
-                    TextButton({ fit = true }, enabled = enabled) { Text("Check fit") }
-                    if (windowed) TextButton(fullscreen) { Text("Full screen") }
+                    RoundControl(Symbol.Monitor, "Display and controls", enabled) { displayMenu = true }
                 }
                 if (panel.busy) CircularProgressIndicator(Modifier.padding(14.dp).size(20.dp), strokeWidth = 2.dp)
                 else if (enabled && (panel.configured.isNotEmpty() || panel.linked))
@@ -106,13 +114,13 @@ internal fun Dashboard(panel: DashboardPort, dex: Boolean, pads: Int, windowed: 
                 Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(if (spacious) 92.dp else 28.dp),
                     verticalAlignment = if (spacious) Alignment.CenterVertically else Alignment.Top) {
                     Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                        Status(panel, dex, spacious, settings, play)
+                        Status(panel, dex, spacious, settings, selection, play)
                     }
                     Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) { Power(panel) }
                 }
             } else {
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                    Status(panel, dex, false, settings, play)
+                    Status(panel, dex, false, settings, selection, play)
                     Power(panel)
                 }
             }
@@ -162,14 +170,14 @@ private fun Action(icon: Symbol, label: String, enabled: Boolean, click: () -> U
 
 @Composable
 private fun Status(panel: DashboardPort, dex: Boolean, spacious: Boolean, settings: () -> Unit,
-                   play: (Confirmation?) -> Unit) {
+                   selection: MutableState<String?>, play: (Confirmation?) -> Unit) {
     val state = panel.state
     val pc = state.pc
     val enabled = !panel.busy && !panel.waiting && panel.confirmation == null
     val review = panel.shutdownReview
     val noPC = panel.configured.none { it != Role.PLUGS }
     val route = state.startRoute()
-    var room by remember(route) { mutableStateOf<String?>(null) }
+    var room by selection
     val title = when {
         state.conflict -> "Two systems detected"
         panel.waiting -> panel.pendingGoal?.let { "Starting " + it.title } ?: "Connecting…"

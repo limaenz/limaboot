@@ -14,7 +14,7 @@ The OLED dashboard stacks controls in portrait and separates system actions and 
 
 ## DeX and maintenance
 
-Open limaboot on the external display and choose **Start gaming**. Controllers can connect later. With a paired PC name, an available Windows service and a verified Rubylight response, limaboot requests a full-screen Desktop session on that display. Switching from Fedora and powering on still require confirmation. See [DeX field tests](docs/dex-platform.md), [Samsung DeX setup](docs/dex.md) and [gaming and updates](docs/gaming.md) for operating limits.
+Open limaboot on the external display and choose **Start gaming**. Use either orientation. The monitor icon opens **Display and controls**. Controllers can connect later. With a paired PC name, an available Windows service and a verified Rubylight response, limaboot requests a full-screen Desktop session on that display. After leaving the stream, **Resume Desktop** checks the original Windows session again. Switching from Fedora and powering on still require confirmation. See [DeX field tests](docs/dex-platform.md), [Samsung DeX setup](docs/dex.md) and [gaming and updates](docs/gaming.md) for operating limits.
 
 For the standalone Android release of Nightjar, choose **Connections → Enable automatic Nightjar updates**. Android may ask you to approve limaboot as an installation source and confirm the first update. See [update behavior and permissions](docs/gaming.md#updates).
 
@@ -51,7 +51,7 @@ The first command uses simulated power operations. The second installs temporary
 
 ## Project status
 
-Experimental version 0.16.1. Automated tests cover simulated power transitions. Live Windows shutdown, cold start, HDMI reconnection and gameplay remain separate field checks.
+Experimental version 0.17.0. Automated tests cover simulated power transitions. Live Windows shutdown, cold start, HDMI reconnection and gameplay remain separate field checks.
 
 ## Contributing
 
