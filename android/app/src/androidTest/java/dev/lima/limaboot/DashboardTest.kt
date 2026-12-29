@@ -25,7 +25,7 @@ class DashboardTest {
         override val hostName = "test"
         override val linked = true
         override val energy = emptyMap<String, EnergyWindow>()
-        override val offerVpn = false
+        override var offerVpn by mutableStateOf(false)
         override val busy = false
         override val waiting = false
         override val pendingGoal: Role? = null
@@ -237,6 +237,37 @@ class DashboardTest {
         ui.onNodeWithText("Disconnect outlet").assertDoesNotExist()
         ui.runOnIdle { panel.state = Snapshot(listOf(hub)) }
         ui.onNodeWithText("Power on").assertIsNotEnabled()
+    }
+
+    @Test fun restingOutletOffersOneConfirmedRestart() {
+        width = 960
+        height = 540
+        external = true
+        val hub = Host(Role.PLUGS, "hub", setOf("power_on", "restart"), false, mapOf(
+            "office" to Plug("on", 1.8, "", cloud = true), "living_room" to Plug("off", 0.0, "", cloud = true)), direct = true)
+        panel.state = Snapshot(listOf(hub))
+        render()
+        ui.onNodeWithText("Start gaming").performClick()
+        ui.onNodeWithText("PC is off · Restart").assertIsDisplayed()
+        ui.onNodeWithText("Cancel").assertIsFocused()
+        ui.runOnIdle {
+            assertEquals("restart", panel.confirmation!!.action)
+            assertEquals("office", panel.confirmation!!.room)
+            assertTrue(panel.confirmation!!.playAfter)
+        }
+        ui.onNodeWithText("Cancel").performClick()
+        ui.onNodeWithText("Restart outlet").performScrollTo().performClick()
+        ui.runOnIdle { assertFalse(panel.confirmation!!.playAfter); panel.confirmation = null }
+        ui.runOnIdle { panel.offerVpn = true }
+        ui.onNodeWithText("Restart outlet").assertDoesNotExist()
+        ui.onNodeWithText("Start gaming").assertDoesNotExist()
+        ui.runOnIdle {
+            panel.offerVpn = false
+            panel.state = Snapshot(listOf(hub.copy(plugs = hub.plugs + ("office" to Plug("on", 80.0, "")))))
+        }
+        ui.onNodeWithText("Restart outlet").assertDoesNotExist()
+        ui.onNodeWithText("Start gaming").performClick()
+        ui.runOnIdle { assertNull(panel.confirmation) }
     }
 
     @Test fun undockedSessionCanOnlyEndOrRequestShutdown() {

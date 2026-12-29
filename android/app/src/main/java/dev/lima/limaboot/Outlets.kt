@@ -67,7 +67,7 @@ internal class Outlets(private val vault: Vault) {
             JSONObject().put("devIds", rooms.joinToString(",") { ids.getValue(it) }))
             .getJSONArray("result").objects()
         val plugs = ids.mapValues { (_, id) -> parseOutlet(devices.single { it.getString("id") == id }) }
-        return Host(Role.PLUGS, "direct", setOf("power_on"), false, plugs, direct = true)
+        return Host(Role.PLUGS, "direct", setOf("power_on", "restart"), false, plugs, direct = true)
     }
 
     fun switch(ids: Map<String, String>, room: String, on: Boolean) {
@@ -79,6 +79,50 @@ internal class Outlets(private val vault: Vault) {
         check(result.opt("result") != false)
     }
 }
+
+// The cloud can repeat an old low reading for minutes while the PC is already booting.
+internal const val BOOT_GRACE = 5 * 60 * 1000L
+internal fun booting(start: Long, now: Long) = start >= 0 && now >= start && now - start < BOOT_GRACE
+internal fun Host.allowRestart(connected: Boolean, configured: Boolean, inGrace: Boolean) =
+    if (connected && configured && !inGrace) this else copy(actions = actions - "restart")
+
+internal class Restart(val status: Snapshot, val completed: Boolean)
+
+// One off write, then one on write. Reads may repeat, writes never do. Stopping halfway leaves
+// both relays off, which the dashboard already recovers with an explicit Power on.
+internal suspend fun restartOutlet(room: String, verified: Snapshot, authorized: () -> Boolean,
+                                   read: suspend () -> Snapshot,
+                                   switch: suspend (Boolean) -> Unit, pause: suspend (Long) -> Unit): Restart {
+    suspend fun settle(on: Boolean): Restart {
+        var retries = 2
+        while (true) {
+            val status = read()
+            val hub = status.hub
+            if (hub == null || !hub.direct || hub.instance != verified.hub?.instance ||
+                status.errors.isNotEmpty() || status.conflict || (!on && status.pc != null))
+                return Restart(status, false)
+            val done = if (on) status.confirmedPowerOn(room) else status.canStart
+            if (done) return Restart(status, true)
+            // Only a lagging echo of the prior relay state is safe to poll again.
+            val lagging = if (on) hub.plugs.keys == rooms.toSet() && hub.plugs.values.all { it.relay == "off" }
+                else status.restartRoom == room
+            if (!lagging || retries-- == 0) return Restart(status, false)
+            pause(2_000)
+        }
+    }
+    require(room in rooms)
+    if (verified.restartRoom != room || !authorized()) return Restart(verified, false)
+    switch(false)
+    pause(OUTLET_REST)
+    val off = settle(on = false)
+    if (!off.completed || !authorized()) return Restart(off.status, false)
+    switch(true)
+    pause(1_200)
+    return settle(on = true)
+}
+
+// Minimum pause before verifying the relay state. Board behavior still needs field validation.
+internal const val OUTLET_REST = 10_000L
 
 // Integrate only adjacent, observed samples. Gaps and unavailable data reset the estimate.
 internal data class EnergyWindow(val start: Instant, val end: Instant, val watts: Double, val wh: Double = 0.0) {

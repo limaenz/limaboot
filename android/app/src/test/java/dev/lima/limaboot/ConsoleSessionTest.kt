@@ -50,12 +50,12 @@ class ConsoleSessionTest {
         assertNotNull(session.begin(4, resume = true))
     }
 
-    @Test fun twoCyclesRequireNewConsentAndNoAutomaticRelayWrites() {
+    @Test fun twoCyclesRequireNewConsentAndNoAutomaticRelayWrites() = kotlinx.coroutines.runBlocking {
         val windows = Host(Role.WINDOWS, "w", setOf("shutdown"), true, emptyMap(), "a".repeat(32))
         val now = Instant.EPOCH
         var sends = 0
         for (room in rooms) {
-            fun hub(watts: Double) = Host(Role.PLUGS, "direct", emptySet(), false, rooms.associateWith {
+            fun hub(watts: Double) = Host(Role.PLUGS, "direct", setOf("power_on", "restart"), false, rooms.associateWith {
                 if (it == room) Plug("on", watts, "") else Plug("off", null, "")
             }, direct = true)
             val status = Snapshot(listOf(windows, hub(90.0)), checkedAt = now)
@@ -76,7 +76,17 @@ class ConsoleSessionTest {
             assertFalse(review.copy(accepted = false).eligible(low, room))
             assertFalse(review.eligible(low.copy(hosts = listOf(hub(1.0), windows)), room))
             assertNull(ShutdownRequest(Role.WINDOWS, "w", 100).claim(status, 30100))
-            assertEquals(StartRoute.WAIT, low.startRoute())
+            assertEquals(StartRoute.RESTART, low.startRoute())
+            val writes = mutableListOf<Boolean>()
+            val off = hub(0.0).copy(plugs = rooms.associateWith { Plug("off", 0.0, "") })
+            assertFalse(restartOutlet(room, low, { false }, { error("No read") }, { writes.add(it) }, {}).completed)
+            assertTrue(writes.isEmpty())
+            val restarted = restartOutlet(room, low, { true }, {
+                Snapshot(listOf(if (writes.last()) hub(80.0) else off))
+            }, { writes.add(it) }, {})
+            assertTrue(restarted.completed)
+            assertEquals(listOf(false, true), writes)
+            assertEquals(StartRoute.WAIT, restarted.status.startRoute())
         }
         assertEquals(2, sends)
     }

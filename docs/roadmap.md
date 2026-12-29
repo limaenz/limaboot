@@ -2,6 +2,10 @@
 
 Baseline [0.17.0](https://github.com/limaenz/limaboot/tree/b07dc5559b72b26a07fafdcf50f0acf237579ee0). The initial review below describes the baseline. The delivery order includes outstanding field work. The [runtime architecture](architecture.md) and [field record](quality.md) describe the current build.
 
+## 0.20.0 candidate
+
+The previous build covered shutdown and review only. This candidate adds a separately confirmed restart on a later visit, a five-minute boot guard and focus-aware Windows startup. Physical calibration of the 5 W ceiling and visible-window behavior on DeX are pending. Keep the manual confirmation even after calibration.
+
 ## Delivered in 0.19.0
 
 - Shared OS shutdown and optional outlet review with separate consent. No automatic relay-off path.
@@ -30,13 +34,13 @@ The acceptance journey is dock, start, play, leave, resume, leave, shut down, th
 
 ## Delivery order
 
-### 1. Finish the power cycle with simulated equipment
+### 1. Repeat the power cycle with simulated equipment
 
 Unify the two shutdown paths in [Panel](../android/app/src/main/java/dev/lima/limaboot/Panel.kt). Preserve the session identity, fresh single-use challenge and shutdown capability. Capture optional baseline telemetry without making cloud availability a requirement for OS shutdown. Clear stale review state. Distinguish accepted, unconfirmed and still reachable. Do not resend after a timeout.
 
 Offer the existing, independent outlet review only when every [power condition](../README.md#power-and-shutdown) holds. A missing response, sleep, low watts, stale data or a timer never authorizes a cut. Preserve a separate explicit human verification. If verification is impossible remotely, leave power on and explain why the next start may require physical intervention. Investigate wake support separately only if the existing hardware and network can deliver it.
 
-Exit gate: simulate two full cycles, a room change, both relays on, delayed shutdown, update restart, stale low watts, cloud failure, agent replacement, canceled confirmation, lost acknowledgement and process death. Assert zero automatic relay-off writes and at most one OS command per confirmation. Test power with mocks only.
+Exit gate: simulate two full cycles, a room change, both relays on, delayed shutdown, update restart, stale low watts, cloud failure, agent replacement, canceled confirmation, lost acknowledgement and process death. Assert zero relay writes from Stop gaming and at most one off and one on per independently confirmed restart. Require an observed off state before returning power. Test power with mocks only.
 
 ### 2. Give the session one owner
 

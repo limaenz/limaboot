@@ -10,6 +10,20 @@ internal enum class Phase { IDLE, PREPARING, UPDATING, OPENING, ACTIVE, RESUMING
 // interruption rule, never permission to launch a player or send a command.
 internal class Attempt(val display: Int, val resume: Boolean)
 
+internal enum class Handoff { CANCEL, HOLD, CHECK, LAUNCH }
+
+// Losing the display withdraws the request. Losing focus only delays it, since Windows can take
+// minutes to boot. The player never opens over another window or on evidence that has expired.
+internal fun bootDecision(sameDisplay: Boolean, focused: Boolean, fresh: Boolean,
+                          working: Boolean, ready: Boolean, installing: Boolean) = when {
+    !sameDisplay -> Handoff.CANCEL
+    working -> Handoff.HOLD
+    !ready -> Handoff.CANCEL
+    !focused || installing -> Handoff.HOLD
+    !fresh -> Handoff.CHECK
+    else -> Handoff.LAUNCH
+}
+
 internal class ConsoleSession {
     var phase by mutableStateOf(Phase.IDLE)
         private set

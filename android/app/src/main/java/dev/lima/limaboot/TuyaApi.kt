@@ -104,7 +104,16 @@ internal class TuyaApi(private val vault: Vault) {
         val request = Request.Builder().url(url.build())
         envelope.headers(session.getString("access"), System.currentTimeMillis(), payload)
             .forEach { (k, v) -> request.header(k, v) }
-        if (body != null) request.post(JSONObject().put("encdata", payload).toString().toRequestBody(json))
+        if (body != null) {
+            // A 503 with Retry-After: 0 can otherwise replay a command even on a no-retry client.
+            val command = JSONObject().put("encdata", payload).toString().toRequestBody(json)
+            request.post(object : okhttp3.RequestBody() {
+                override fun contentType() = command.contentType()
+                override fun contentLength() = command.contentLength()
+                override fun writeTo(sink: okio.BufferedSink) = command.writeTo(sink)
+                override fun isOneShot() = true
+            })
+        }
         val readOnly = body == null && path == "/v1.0/m/life/ha/devices/detail"
         val response = execute(request.build(), if (readOnly) reads else http)
         val encrypted = response.optString("result")

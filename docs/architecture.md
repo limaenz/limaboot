@@ -10,7 +10,7 @@
 
 ## Console lifecycle
 
-[ConsoleSession](../android/app/src/main/java/dev/lima/limaboot/ConsoleSession.kt) owns the console phase. Start and resume create distinct in-memory tickets. Each ticket belongs to one display and can be consumed once. A pause drops unfinished attempts and prompts. Only an active interruption rule or its cleanup obligation can be recovered on resume. An active session tracks local ownership of that rule. Nightjar owns actual playback.
+[ConsoleSession](../android/app/src/main/java/dev/lima/limaboot/ConsoleSession.kt) owns the console phase. Start and resume create distinct in-memory tickets. Each ticket belongs to one display and can be consumed once. A visible but unfocused boot watcher can continue on the original display. Pausing dismisses confirmations. Stopping the activity or losing the target cancels startup. Only an active interruption rule or its cleanup obligation can be recovered on resume. An active session tracks local ownership of that rule. Nightjar owns actual playback.
 
 MainActivity handles Android lifecycle callbacks, focus, display routing and the external intent. Panel handles reads, cancellation and authenticated commands. The startup check verifies the installed client certificate and exported activity before accepting a gaming request and again at dispatch. Startup can cancel uncommitted maintenance. Android owns committed installations.
 
@@ -23,11 +23,22 @@ Both shutdown flows consume a ShutdownRequest. Optional outlet evidence is colle
 | Both relays off | Power on | Exact room pair, selected room, confirmation and a fresh reading | Do not retry a cloud write. Report uncertain state. |
 | Fedora responds | Start gaming | Confirm restart, same Fedora instance, fresh challenge | Stay on the dashboard. |
 | Windows responds | Start gaming | Single verified Windows host, stream probe, eligible focused screen | Keep waiting or cancel. |
-| No PC, relay energized | Start gaming | Wait for Windows only | Never cycle power. |
+| One powered direct outlet at 0–5 W | Restart outlet or Start gaming | Explicit full-shutdown confirmation, fresh same-room check, configured PC, VPN, other relay off, boot grace elapsed | Abort on veto. Only repeat reads of a lagging relay state. |
+| Energized outlet without restart eligibility | Start gaming | Wait for Windows if available | No relay command. |
 | Multiple PCs | Any power action | None allowed | Check connection settings. |
 | Tracked game | Stop gaming | Explicit confirmation, fresh challenge and matching Windows instance | End the phone session. Leave power on. |
 | Session exit | Keep PC on | Remove the app's own DND rule | Show cleanup action if access was revoked. |
 | Independent shutdown review | Disconnect outlet | Manual verification and separate confirmation under [the power rules](../README.md#power-and-shutdown) | Leave power on. |
+
+## Restart and focus policy
+
+The outlet restart is independent of the 30–300 second shutdown review. The raw reading can be stale even after a successful request. Only the user can confirm full shutdown. An active Android VPN transport is required but does not identify the VPN provider or establish reachability. Any responding computer vetoes the restart. A missing VPN client shortcut cannot bypass this gate.
+
+Panel serializes relay operations across activities. It consumes the displayed confirmation before re-reading, checks the original room and rechecks session ownership before each write. The relay command body is single-use. After at least ten seconds, the same direct hub must report both outlets off before power returns. A stale echo allows at most two additional reads at two-second intervals. A PC response during off verification, conflict, unexpected room or read error stops the cycle. A lost response may mean a write already took effect. No deferred write survives process death.
+
+Power-on and OS switch requests start a five-minute restart guard, including uncertain writes. Both uptime and wall time are checked to cover a recent phone reboot. The guard only removes restart capability. It does not prevent explicit power-on when both relays report off.
+
+One Compose effect evaluates the boot watcher and its launch ticket. Loss of the display wins over pending work. Focus loss holds readiness. Regaining focus after 15 seconds of stale evidence starts a new probe. Final dispatch rechecks foreground, window focus, display identity, trusted client and the deadline.
 
 ## Device boundaries
 

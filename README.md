@@ -28,7 +28,9 @@ Routine operation needs internet access to Tuya and powered, connected plugs. No
 
 ## Power and shutdown
 
-- **Power on** appears when both outlets report off, no PC responds and no blocking error is present. Confirm the room where the PC is plugged in. The app never cycles a live outlet. Windows 11 remains the GRUB default.
+- **Power on** appears when both outlets report off, no PC responds and no blocking error is present. Confirm the room where the PC is plugged in. Windows 11 remains the GRUB default.
+- **Restart outlet** can start a fully shut-down PC when its outlet is still on. **Start gaming** offers the same confirmation on DeX. Independently verify the PC is off before choosing **PC is off · Restart**. Never confirm during sleep, startup, updates or uncertainty. Tuya may repeat an old reading.
+- The action requires an active VPN, a configured PC service, a single powered direct Tuya outlet reporting 0–5 W, the other outlet off, no responding PC or blocking error and no recent boot request. The 5 W ceiling is provisional. The phone checks again after confirmation, sends one off command, waits at least ten seconds and requires both outlets to report off before sending one on command to the same room. If interrupted, refresh and use **Power on** only if both outlets report off.
 - **Switch** and **Shut down** require confirmation and a fresh service challenge. Confirmations expire after 30 seconds or when leaving the app. On the DeX display, **Start gaming** checks Rubylight before opening Desktop. Keep the dashboard visible.
 - **Shut down** and confirmed **Stop gaming** both leave power connected. After an accepted request, **Disconnect outlet** is available only for the same single powered room, originally above 10 W, then at most 5 W during the 30–300 second review window, with the other outlet off, no PC response and no blocking errors. It requires a new check and separate confirmation. **Independently verify full shutdown first.** Sleep, updates, a network failure or an old cloud reading can mislead you. If unsure, leave power connected.
 
@@ -51,7 +53,7 @@ The first command uses simulated power operations. When PowerShell 7 is on PATH,
 
 ## Project status
 
-Experimental version 0.19.0. See the [console roadmap](docs/roadmap.md). Automated tests cover simulated power transitions. Live Windows shutdown, cold start, HDMI reconnection and gameplay remain separate field checks.
+Experimental version 0.20.0, pending review. See the [console roadmap](docs/roadmap.md). Automated tests cover simulated power transitions. Live Windows shutdown, cold start, HDMI reconnection and gameplay remain separate field checks.
 
 ## Contributing
 

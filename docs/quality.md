@@ -10,6 +10,7 @@ Run from the repository root with JDK 17, Python 3.10+, Android SDK 36, platform
 | Windows | PowerShell 7 on PATH during the host gate | Simulate both streaming ports, missing tools, conflicting services, malformed output and boot task mismatches. A skip is not a Windows pass. |
 | Service | Python unittest suite in agent | Identity, challenge lifetime, replay, command failures, readings and energy tests pass using fakes. |
 | Display | Python unittest suite in android/tools | Reject inactive, ambiguous, mismatched, zero-size and internal tasks. Accept exact portrait and landscape bounds. A caption or nonzero inset fails the borderless check. |
+| Outlet restart | RestartTest and ConsoleSessionTest | Simulate both rooms, vetoes before and after off, stale echoes, missing acknowledgements, cancellation and explicit recovery. No write retries. |
 | Decision tables | ConsoleSessionTest, PolicyTest and DockTest | All display, focus, rotation, room, action and boot combinations pass. |
 | Integration | StationTest, OutletsTest, update and session tests | Malformed responses fail closed. Storage, expiry, versions, update cancellation and reading windows are checked. |
 | Protocol E2E | SessionE2ETest | The JVM launches loopback Python fixtures, parses real HTTP responses, issues commands, checks replay rejection and confirms the selected outlet stays on. Real subprocess effects, sockets to Rubylight and outlet operations are mocked. Deployed TLS, Samsung services and live streaming are outside this gate. |
@@ -25,6 +26,8 @@ The Android suite checks the official Nightjar signature and shortcut when insta
 | Phone only, rotate twice. Repeat at larger system font and in a resized window. | One PC identity, the same power and switch controls, accessible outlet rows. No Start gaming, fit command or Nightjar launch. |
 | Open a confirmation, cancel it, then repeat and let it expire. Leave the app with a dialog open. | No call on cancel, timeout or return. Never confirm a live power operation for QA. |
 | Connect one external display with the phone unlocked. Repeat with zero, one and multiple controllers. | Routine opens the dashboard. Controller count tracks physical devices. No automatic game, restart or power command. |
+| With simulated devices only, show one outlet at 5 W and the other off. Repeat at 5.1 W, without VPN, with a missing reading, during boot grace and with a responding PC. | Only the first case can ask for explicit shutdown confirmation. Cancel must own initial focus. Verify phone and DeX routes. |
+| With a fake Windows service, move focus away while booting. Return immediately, then after 15 seconds. Remove the display while waiting. | Hold in the visible unfocused window, probe again after expiry, cancel on display loss. No phone launch. |
 | Switch to mirroring, background the dashboard or unplug HDMI during preparation using a simulated host. | No launch on the phone. Reconnect without an implicit restart. |
 | Open Display and controls, then Check fit. Inspect the four edges, circle and inset guides. Exit and return from Nightjar. | No clipped controls or stretched circle. Verify caption absence separately. Record HDMI input and refresh rate. |
 | Simulate both rooms off, one on, duplicate rooms, malformed payloads, conflicting hosts, stale challenges and a missing relay acknowledgement. | Explicit room and confirmation for safe startup. No command on conflict or bad credentials. Never switch off the other room. |
@@ -52,3 +55,9 @@ The host gate passed 47 JVM tests, 14 Python agent tests, four display tests and
 The Galaxy S25 FE passed all 17 instrumented tests with the official Nightjar 8.1.7 client installed. The QA packages were removed. The release build was installed over 0.17.0 with the existing local development key. Public distribution signing remains separate. Starting on the phone moved the dashboard to the 1920 × 1080, 60 Hz external display. The first 99 app frames had zero reported janky frames and a 5 ms 95th percentile. The window initially retained a 40 px caption. The one-shot placement tool moved the same task into fullscreen and a separate check confirmed borderless geometry.
 
 No live power command or Windows game was run. A real player return, HDMI reconnect, controller combinations and sustained network, decoder, battery and thermal measurements remain open. Keep legacy controls available until repeatable physical sessions have passed.
+
+### 0.20.0 candidate
+
+The host gate passed 61 JVM tests, 14 Python agent tests, four placement tests and five PowerShell checks. Lint reported 15 advisories and no errors. Release, QA and QA instrumentation APKs compiled. RestartTest covers both rooms, loss of consent, transient PC or status vetoes, interrupted cycles, mismatched hubs, stale echoes and missing acknowledgements. The two-cycle test follows shutdown into a separately confirmed restart. All power operations were simulated.
+
+The S25 FE was unavailable. The Android suite, physical restart, visible DeX focus changes, HDMI replacement and live player handoff were not run. The 5 W ceiling is an uncalibrated guard. No release was installed.

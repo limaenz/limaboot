@@ -63,6 +63,69 @@ class PolicyTest {
         assertFalse(Snapshot(listOf(hub.copy(plugs = mapOf("office" to plug, "other" to plug)))).canStart)
     }
 
+    @Test fun restartNeedsOneRestingOutletAndNeverFollowsFromSilenceAlone() {
+        val direct = hub.copy(actions = setOf("power_on", "restart"))
+        val watts = listOf(null, -1.0, Double.NaN, 0.0, 1.8, 5.0, 5.1, 64.4)
+        for (a in listOf("off", "on", "unavailable")) for (b in listOf("off", "on", "unavailable")) for (load in watts) {
+            val source = direct.copy(plugs = mapOf("office" to Plug(a, load, ""), "living_room" to Plug(b, load, "")))
+            val state = Snapshot(listOf(source))
+            val room = when (a to b) {
+                "on" to "off" -> "office"
+                "off" to "on" -> "living_room"
+                else -> null
+            }?.takeIf { load in listOf(0.0, 1.8, 5.0) }
+            assertEquals("$a $b $load", room, state.restartRoom)
+            assertEquals(room != null, state.startRoute() == StartRoute.RESTART)
+            for (id in rooms) assertEquals(id == room, state.verifiedTarget(source, "restart", id) != null)
+            for (veto in listOf(state.copy(errors = listOf("error")), state.copy(hosts = listOf(source, windows)),
+                state.copy(hosts = listOf(source.copy(direct = false))),
+                state.copy(hosts = listOf(source.allowRestart(true, true, true))))) assertNull(veto.restartRoom)
+        }
+        assertNull(Snapshot().restartRoom)
+        assertTrue(parseHost(Role.PLUGS, JSONObject().put("role", "plugs").put("instance", "p")
+            .put("actions", org.json.JSONArray(listOf("restart"))).put("challenge", "f".repeat(32))
+            .put("plugs", JSONObject(rooms.associateWith { mapOf("relay" to "on", "watts" to 0, "updated" to "") })))
+            .actions.isEmpty())
+    }
+
+    @Test fun restartCapabilityRequiresAllPrerequisites() {
+        val direct = hub.copy(actions = setOf("power_on", "restart"))
+        for (vpn in bits) for (pc in bits) for (grace in bits) {
+            val actions = direct.allowRestart(vpn, pc, grace).actions
+            assertEquals(vpn && pc && !grace, "restart" in actions)
+            assertTrue("power_on" in actions)
+        }
+    }
+
+    @Test fun watcherCompletionCannotRaceCancellationOrLaunch() {
+        for (focus in bits) for (fresh in bits) for (ready in bits) for (installing in bits) {
+            assertEquals(Handoff.HOLD, bootDecision(true, focus, fresh, true, ready, installing))
+            assertEquals(Handoff.CANCEL, bootDecision(false, focus, fresh, true, ready, installing))
+            assertEquals(Handoff.CANCEL, bootDecision(true, focus, fresh, false, false, installing))
+            assertEquals(Handoff.HOLD, bootDecision(true, focus, fresh, false, true, true))
+        }
+    }
+
+    @Test fun bootGraceExpiresAndSurvivesClockReset() {
+        assertFalse(booting(-1, 10))
+        assertTrue(booting(10, 10))
+        assertTrue(booting(10, 9 + BOOT_GRACE))
+        assertFalse(booting(10, 10 + BOOT_GRACE))
+        assertFalse(booting(500, 10))
+    }
+
+    @Test fun lostFocusWaitsButLostDisplayCancels() {
+        for (display in bits) for (focus in bits) for (fresh in bits) {
+            val expected = when {
+                !display -> Handoff.CANCEL
+                !focus -> Handoff.HOLD
+                fresh -> Handoff.LAUNCH
+                else -> Handoff.CHECK
+            }
+            assertEquals(expected, bootDecision(display, focus, fresh, false, true, false))
+        }
+    }
+
     @Test fun foreignActionsAndInvalidChallengesCannotBeSent() {
         val data = JSONObject().put("role", "windows").put("instance", "w")
             .put("actions", org.json.JSONArray(listOf("power_on", "shutdown", "disconnect")))
@@ -78,11 +141,11 @@ class PolicyTest {
 
     @Test fun onlyWindowsBoundTransitionsCanQueuePlay() {
         for (host in listOf(hub, windows, windows.copy(role = Role.FEDORA))) {
-            for (action in listOf("power_on", "disconnect", "switch", "shutdown", "unknown")) {
+            for (action in listOf("power_on", "restart", "disconnect", "switch", "shutdown", "unknown")) {
                 for (room in listOf("", "other", "office", "living_room")) {
                     val request = Confirmation(host, action, "", "", room, 0, true)
                     val allowed = host.role == Role.FEDORA && room == "" && action == "switch" ||
-                        host.role == Role.PLUGS && room in rooms && action == "power_on"
+                        host.role == Role.PLUGS && room in rooms && action in setOf("power_on", "restart")
                     assertEquals(allowed, request.validGamingAction())
                 }
             }

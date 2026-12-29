@@ -98,10 +98,15 @@ class MainActivity : ComponentActivity() {
         }.onFailure { if (interactive) fullscreenHint = true }
     }
 
+    private fun holdingBoot() = (dockRequested || pendingPlay) &&
+        (panel.waiting || panel.launchDesktop || pendingPlay) && panel.confirmation == null &&
+        launchDisplay != null && launchDisplay == window.decorView.dockDisplay()
+
     override fun onResume() {
         super.onResume()
         if (isFinishing) return
         foreground = true
+        if (holdingBoot()) return
         syncGaming()
         if (inGame) SessionReport.record(this, Milestone.RETURNED)
         if (!settings && !console && !gaming.pending && !pendingPlay) panel.refresh()
@@ -113,11 +118,22 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onPause() {
-        flow.pause()
-        Installer.pause()
         foreground = false
-        panel.leaveDashboard()
+        Installer.pause()
+        if (!holdingBoot()) {
+            flow.pause()
+            panel.leaveDashboard()
+        }
         super.onPause()
+    }
+
+    override fun onStop() {
+        // A visible but unfocused DeX window may keep checking. A hidden task cannot.
+        if (dockRequested || pendingPlay) {
+            flow.pause()
+            panel.leaveDashboard()
+        }
+        super.onStop()
     }
 
     private fun syncGaming() {
@@ -256,7 +272,7 @@ class MainActivity : ComponentActivity() {
         runCatching { scheduleChecks() }
         setContent {
             MaterialTheme(colorScheme = stationColors) {
-                val displayId = if (foreground) currentDock(window.decorView) else null
+                val displayId = currentDock(window.decorView)
                 val navigation = if (displayId != null) Modifier.padBack {
                     onBackPressedDispatcher.onBackPressed()
                 } else Modifier
@@ -287,20 +303,6 @@ class MainActivity : ComponentActivity() {
                         panel.shutdownReview == null && Role.WINDOWS in panel.config && !gaming.pending
                     fun sameDock() = eligible && launchDisplay != null && launchDisplay == displayId &&
                         window.decorView.hasWindowFocus() && window.decorView.dockDisplay() == launchDisplay
-                    LaunchedEffect(eligible, displayId, dockRequested, panel.busy, panel.waiting, panel.confirmation) {
-                        // A modal can own focus, but it may never migrate to another display.
-                        if (dockRequested && (!tv || launchDisplay != displayId)) {
-                            flow.pause()
-                            panel.leaveDashboard()
-                            panel.notice = "Display disconnected. Check the PC before retrying."
-                            return@LaunchedEffect
-                        }
-                        if (dockRequested && panel.confirmation == null && !panel.busy &&
-                            (!sameDock() || (!panel.launchDesktop && !panel.waiting))) {
-                            flow.pause()
-                            if (panel.waiting || panel.launchDesktop) panel.leaveDashboard()
-                        }
-                    }
                     LaunchedEffect(foreground, Installer.approval) {
                         val request = Installer.approval
                         if (foreground && request != null) {
@@ -308,19 +310,35 @@ class MainActivity : ComponentActivity() {
                             Installer.approval = null
                         }
                     }
-                    LaunchedEffect(foreground, panel.launchDesktop, eligible, displayId,
-                        pendingPlay, Installer.running, Installer.committed) {
-                        if (panel.launchDesktop) {
-                            if (panel.consumeDesktop() && dockRequested && sameDock()) {
-                                SessionReport.record(this@MainActivity, Milestone.READY)
-                                startDesktop()
-                            } else flow.pause()
-                        } else if (pendingPlay && !Installer.committed) {
-                            if (!sameDock()) flow.pause()
-                            else if (!Installer.running) {
+                    // A single effect owns both cancellation and launch. Never consume readiness
+                    // until the watcher has finished publishing the matching snapshot.
+                    LaunchedEffect(flow.attempt, flow.phase, displayId, eligible, panel.confirmation,
+                        panel.busy, panel.waiting, panel.launchDesktop, Installer.running, Installer.committed) {
+                        if (!dockRequested && !pendingPlay) return@LaunchedEffect
+                        val decision = bootDecision(
+                            tv && launchDisplay == displayId, sameDock(), panel.desktopStillReady(),
+                            panel.busy || panel.waiting || panel.confirmation != null,
+                            panel.launchDesktop || pendingPlay, Installer.running || Installer.committed)
+                        when (decision) {
+                            Handoff.HOLD -> Unit
+                            Handoff.CANCEL -> {
+                                val lost = !tv || launchDisplay != displayId
+                                flow.pause()
+                                panel.leaveDashboard()
+                                if (lost) panel.notice = "Display disconnected. Check the PC before retrying."
+                            }
+                            Handoff.CHECK -> {
                                 flow.retry()
-                                if (panel.desktopStillReady()) startDesktop()
-                                else panel.watch(Role.WINDOWS, play = true)
+                                panel.watch(Role.WINDOWS, play = true)
+                            }
+                            Handoff.LAUNCH -> {
+                                if (panel.consumeDesktop()) {
+                                    SessionReport.record(this@MainActivity, Milestone.READY)
+                                    startDesktop()
+                                } else {
+                                    flow.retry()
+                                    panel.watch(Role.WINDOWS, play = true)
+                                }
                             }
                         }
                     }
@@ -359,7 +377,8 @@ class MainActivity : ComponentActivity() {
                     if (settings) Connections(panel, close, ::enableUpdates)
                     else if ((dockRequested && panel.confirmation == null) || pendingPlay) {
                         Preparing(pads, panel.hostName, when {
-                            panel.busy -> "Verifying request…"
+                            panel.busy -> panel.notice.ifBlank { "Verifying request…" }
+                            panel.launchDesktop && !focused -> "Windows is ready. Select this window to continue."
                             pendingPlay -> "Preparing Nightjar…"
                             panel.state.pc?.role == Role.WINDOWS -> "Checking Rubylight…"
                             else -> "Waiting for Windows…"

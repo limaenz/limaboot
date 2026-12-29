@@ -66,6 +66,12 @@ data class Host(
     val needsUpdate: Boolean = false,
     val direct: Boolean = false
 )
+
+// This provisional threshold has not been calibrated. A sleeping PC can fit it,
+// so a low reading only permits a question to the user. It never authorizes a relay command alone.
+internal const val RESTING_WATTS = 5.0
+internal fun Double?.resting() = this != null && this in 0.0..RESTING_WATTS
+
 data class ShutdownReview(val system: Role, val lastRoom: String?, val accepted: Boolean,
     val requestedAt: Instant = Instant.now(), val loaded: Boolean = false) {
     fun retain(status: Snapshot, previouslyOffline: Boolean): Boolean {
@@ -88,7 +94,7 @@ data class ShutdownReview(val system: Role, val lastRoom: String?, val accepted:
         val hub = status.hub?.takeIf { it.direct } ?: return false
         if (hub.plugs.keys != rooms.toSet()) return false
         val plug = hub.plugs[room] ?: return false
-        return plug.relay == "on" && plug.watts?.let { it in 0.0..5.0 } == true &&
+        return plug.relay == "on" && plug.watts.resting() &&
             hub.plugs[rooms.single { it != room }]?.relay == "off"
     }
 
@@ -126,6 +132,7 @@ data class Snapshot(val hosts: List<Host> = emptyList(), val errors: List<String
     fun verifiedTarget(original: Host, action: String, room: String): Host? {
         val target = when (action) {
             "power_on" -> hub?.takeIf { canStart && room in it.plugs }
+            "restart" -> hub?.takeIf { restartRoom == room && Snapshot(listOf(original)).restartRoom == room }
             "switch", "shutdown" -> pc
             else -> null
         }
@@ -137,6 +144,16 @@ data class Snapshot(val hosts: List<Host> = emptyList(), val errors: List<String
 
     val canStart = computers.isEmpty() && errors.isEmpty() && hub != null && "power_on" in hub.actions &&
         hub.plugs.keys == rooms.toSet() && hub.plugs.values.all { it.relay == "off" }
+
+    /** The only powered room, without judging how much it draws. */
+    val poweredRoom = hub?.takeIf { it.direct && it.plugs.keys == rooms.toSet() }?.plugs?.let { plugs ->
+        rooms.singleOrNull { plugs[it]?.relay == "on" }?.takeIf { on -> rooms.all { it == on || plugs[it]?.relay == "off" } }
+    }
+
+    /** Any responding PC vetoes a restart. The meter must report a resting load. */
+    val restartRoom = poweredRoom?.takeIf {
+        computers.isEmpty() && errors.isEmpty() && "restart" in hub!!.actions && hub.plugs[it]?.watts.resting()
+    }
 }
 
 fun parseHost(role: Role, raw: JSONObject): Host {
@@ -258,7 +275,7 @@ internal fun Snapshot.sessionShutdown(instance: String?, role: Role = Role.WINDO
         errors.isEmpty() && !it.direct && it.challenge != null && "shutdown" in it.actions
 }
 
-internal enum class StartRoute { DESKTOP, SWITCH, OUTLET, WAIT, BLOCKED }
+internal enum class StartRoute { DESKTOP, SWITCH, OUTLET, RESTART, WAIT, BLOCKED }
 
 internal fun Snapshot.startRoute(): StartRoute = when {
     conflict -> StartRoute.BLOCKED
@@ -266,6 +283,7 @@ internal fun Snapshot.startRoute(): StartRoute = when {
     pc?.role == Role.FEDORA && "switch" in pc.actions -> StartRoute.SWITCH
     pc != null -> StartRoute.BLOCKED
     canStart && hub?.plugs?.keys == rooms.toSet() -> StartRoute.OUTLET
+    restartRoom != null -> StartRoute.RESTART
     errors.isEmpty() -> StartRoute.WAIT
     else -> StartRoute.BLOCKED
 }

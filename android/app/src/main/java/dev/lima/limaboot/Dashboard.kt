@@ -140,7 +140,11 @@ internal fun ConfirmAction(panel: DashboardPort) {
             }
         }
         ConfirmDialog(item.title, item.detail,
-            if (item.action == "disconnect") "PC is off · Disconnect" else "Confirm", dismiss) {
+            when (item.action) {
+                "disconnect" -> "PC is off · Disconnect"
+                "restart" -> "PC is off · Restart"
+                else -> "Confirm"
+            }, dismiss) {
             panel.confirm(item)
         }
     }
@@ -221,7 +225,7 @@ private fun Status(panel: DashboardPort, dex: Boolean, spacious: Boolean, settin
             return@Column
         }
         val selected = room
-        if (dex && Role.WINDOWS in panel.configured && route != StartRoute.BLOCKED && (route != StartRoute.WAIT || !panel.offerVpn)) {
+        if (dex && Role.WINDOWS in panel.configured && route != StartRoute.BLOCKED && (!panel.offerVpn || route !in listOf(StartRoute.WAIT, StartRoute.RESTART))) {
             val focus = remember { FocusRequester() }
             val ready = enabled && (route != StartRoute.OUTLET || selected != null)
             if (ready && panel.hostName.isNotBlank()) InitialFocus(focus, true)
@@ -229,17 +233,32 @@ private fun Status(panel: DashboardPort, dex: Boolean, spacious: Boolean, settin
             else {
                 if (route == StartRoute.WAIT) Text(
                     if (state.hub?.plugs?.values?.any { it.relay == "on" } == true)
-                        "Outlet on. If the PC is off, start it manually. Gaming will wait for Windows."
+                        "Outlet on. Gaming will wait for Windows."
                     else "Gaming will wait for Windows. Power stays unchanged.", color = ash)
                 GamingButton("Start gaming", false, Modifier.focusRequester(focus), ready) {
                     play(when (route) {
                         StartRoute.OUTLET -> powerRequest(requireNotNull(state.hub), requireNotNull(selected), true)
+                        StartRoute.RESTART -> restartRequest(requireNotNull(state.hub), requireNotNull(state.restartRoom), true)
                         StartRoute.SWITCH -> Confirmation(requireNotNull(pc), "switch", "Restart into Windows?",
                             "Save your work in Fedora first. Nightjar will open Desktop.", "", playAfter = true)
                         else -> null
                     })
                 }
             }
+        }
+        if (!noPC && !panel.offerVpn && pc == null && !state.conflict && state.errors.isEmpty()) {
+            val hub = state.hub
+            val resting = state.restartRoom
+            if (hub != null && resting != null) {
+                val restart = { panel.confirmation = restartRequest(hub, resting, false) }
+                Text(String.format(Locale.US, "%s · %.1f W reported · %.0f W limit",
+                    roomTitle(resting), hub.plugs.getValue(resting).watts, RESTING_WATTS), color = ash)
+                OutlinedButton(restart, Modifier.fillMaxWidth().heightIn(min = 56.dp)
+                    .then(if (enabled) Modifier.padSelect(restart) else Modifier), enabled = enabled) {
+                    Text("Restart outlet")
+                }
+            } else if (hub != null && state.poweredRoom?.let { hub.plugs[it]?.watts.resting() } == false) Text(String.format(Locale.US,
+                "Restart outlet appears at %.0f W or less.", RESTING_WATTS), color = ash)
         }
         if (state.canStart && state.hub != null) {
             val power = { selected?.let { panel.confirmation = powerRequest(state.hub, it, false) }; Unit }
@@ -331,3 +350,10 @@ private fun powerRequest(hub: Host, room: String, play: Boolean) =
     Confirmation(hub, "power_on", "Power on · ${roomTitle(room)}?",
         if (play) "Windows will start, then Nightjar will open Desktop."
         else "Windows will start on this PC.", room, playAfter = play)
+
+private fun restartRequest(hub: Host, room: String, play: Boolean) =
+    Confirmation(hub, "restart", "Is the PC fully off? · ${roomTitle(room)}",
+        String.format(Locale.US, "Reported %.1f W (limit %.0f W). Power will turn off for at least 10 seconds, then return after verification.%s " +
+            "Verify full shutdown first. Readings can be stale. Cutting power during sleep or updates can lose data.",
+            hub.plugs[room]?.watts, RESTING_WATTS, if (play) " Nightjar will then open Desktop." else ""),
+        room, playAfter = play)

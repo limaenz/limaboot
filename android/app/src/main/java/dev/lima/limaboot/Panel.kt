@@ -17,7 +17,7 @@ data class Confirmation(val host: Host, val action: String, val title: String, v
     val createdAt: Long = SystemClock.elapsedRealtime(), val playAfter: Boolean = false) {
     fun validGamingAction() = when (action) {
         "switch" -> host.role == Role.FEDORA && room.isEmpty()
-        "power_on" -> host.role == Role.PLUGS && room in rooms
+        "power_on", "restart" -> host.role == Role.PLUGS && room in rooms
         else -> false
     }
 
@@ -48,12 +48,14 @@ internal class Panel(application: Application) : AndroidViewModel(application), 
     override var offerVpn by mutableStateOf(false)
         private set
 
-    private fun vpnMissing(): Boolean {
-        val app = getApplication<Application>()
-        val network = app.getSystemService(ConnectivityManager::class.java) ?: return false
-        val caps = network.getNetworkCapabilities(network.activeNetwork) ?: return false
-        return !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
-            connectIntent().resolveActivity(app.packageManager) != null
+    private fun vpnConnected(): Boolean {
+        val network = getApplication<Application>().getSystemService(ConnectivityManager::class.java) ?: return false
+        return network.getNetworkCapabilities(network.activeNetwork)
+            ?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
+    }
+
+    private fun pcConfigured() = config.any { (role, access) ->
+        role != Role.PLUGS && access.url.isNotBlank() && access.valid()
     }
 
     override fun connectIntent() = Intent("com.tailscale.ipn.CONNECT_VPN").setPackage("com.tailscale.ipn")
@@ -66,12 +68,27 @@ internal class Panel(application: Application) : AndroidViewModel(application), 
         dismissReview()
     }
 
+    // Kept outside the activity, so moving to the monitor cannot forget a boot in progress.
+    private fun markBoot() = preferences.edit {
+        putLong("boot", SystemClock.elapsedRealtime())
+        putLong("bootWall", System.currentTimeMillis())
+    }
+
+    private fun inGrace() = booting(preferences.getLong("boot", -1), SystemClock.elapsedRealtime()) ||
+        booting(preferences.getLong("bootWall", -1), System.currentTimeMillis())
+
     private suspend fun read(probeStream: Boolean = false, pcOnly: Boolean = false,
                              onHost: (Host) -> Unit = {}): Snapshot {
         val mapping = ids
-        val result = if (pcOnly) Station.read(config - Role.PLUGS, probeStream = probeStream)
+        val raw = if (pcOnly) Station.read(config - Role.PLUGS, probeStream = probeStream)
             else Station.read(config, if (mapping.isEmpty()) null else ({ outlets.read(mapping) }), probeStream, onHost)
-        offerVpn = result.pc == null && !result.conflict && config.keys.any { it != Role.PLUGS } && vpnMissing()
+        val connected = vpnConnected()
+        val configured = pcConfigured()
+        offerVpn = raw.pc == null && !raw.conflict && configured && !connected &&
+            connectIntent().resolveActivity(getApplication<Application>().packageManager) != null
+        val result = if (raw.hub?.direct == true) raw.copy(hosts = raw.hosts.map {
+            if (it === raw.hub) it.allowRestart(connected, configured, inGrace()) else it
+        }) else raw
         if (pcOnly) return result
         energy = result.hub?.takeIf { it.direct }?.plugs.orEmpty().mapNotNull { (room, plug) ->
             val sample = plug.watts?.takeIf { plug.relay == "on" } ?: return@mapNotNull null
@@ -115,7 +132,7 @@ internal class Panel(application: Application) : AndroidViewModel(application), 
     }
 
     fun refreshLive() {
-        if ((config.isEmpty() && ids.isEmpty()) || busy || waiting || confirmation != null || backgroundRead?.isActive == true) return
+        if ((config.isEmpty() && ids.isEmpty()) || busy || waiting || launchDesktop || confirmation != null || backgroundRead?.isActive == true) return
         backgroundRead = viewModelScope.launch {
             val result = read()
             if (confirmation == null) {
@@ -170,6 +187,9 @@ internal class Panel(application: Application) : AndroidViewModel(application), 
         }
     }
 
+    // Two visible activities must not overlap relay commands or reuse a pre-cycle reading.
+    private companion object { val commands = kotlinx.coroutines.sync.Mutex() }
+
     override fun confirm(item: Confirmation) {
         if (confirmation !== item) return
         confirmation = null
@@ -182,7 +202,13 @@ internal class Panel(application: Application) : AndroidViewModel(application), 
         }
         backgroundRead?.cancel()
         busy = true
+        notice = ""
         viewModelScope.launch {
+            if (!commands.tryLock()) {
+                busy = false
+                notice = "Another command is in progress. Refresh before retrying."
+                return@launch
+            }
             try {
                 val fresh = read(pcOnly = item.action == "switch")
                 state = fresh
@@ -193,6 +219,7 @@ internal class Panel(application: Application) : AndroidViewModel(application), 
                 val target = if (item.action == "disconnect") {
                     fresh.hub?.takeIf { it.direct && shutdownReview?.eligible(fresh, item.room) == true }
                 } else fresh.verifiedTarget(item.host, item.action, item.room)
+
                 if (target == null || (item.playAfter && !item.validGamingAction())) {
                     if (item.action == "disconnect") dismissReview()
                     notice = "Status changed. Check your PC."
@@ -202,8 +229,28 @@ internal class Panel(application: Application) : AndroidViewModel(application), 
                     dismissReview()
                     notice = ""
                 }
-                if (target.direct) {
+                if (item.action == "restart") {
                     val mapping = ids
+                    notice = "Restarting outlet…"
+                    val result = restartOutlet(item.room, fresh, {
+                        session == startSession && mapping == ids && vpnConnected() && pcConfigured() && !inGrace()
+                    }, { read() }, { on ->
+                        if (on) {
+                            notice = "Restoring power…"
+                            markBoot()
+                        }
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            outlets.switch(mapping, item.room, on)
+                        }
+                    }, { delay(it) })
+                    state = result.status
+                    if (!result.completed) {
+                        notice = "Outlet restart unconfirmed. Refresh before trying again."
+                        return@launch
+                    }
+                } else if (target.direct) {
+                    val mapping = ids
+                    if (item.action == "power_on") markBoot()
                     kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                         outlets.switch(mapping, item.room, item.action == "power_on")
                     }
@@ -218,7 +265,10 @@ internal class Panel(application: Application) : AndroidViewModel(application), 
                         else notice = "Outlet change unconfirmed."
                         return@launch
                     }
-                } else Station.send(config.getValue(target.role), target, item.action, item.room)
+                } else {
+                    markBoot()
+                    Station.send(config.getValue(target.role), target, item.action, item.room)
+                }
                 notice = "Request accepted. Waiting for an update."
                 val goal = when (item.host.role) {
                     Role.FEDORA -> Role.WINDOWS
@@ -235,6 +285,7 @@ internal class Panel(application: Application) : AndroidViewModel(application), 
                 notice = "Request unconfirmed. Refresh before trying again."
                 state = read()
             } finally {
+                commands.unlock()
                 busy = false
             }
         }
