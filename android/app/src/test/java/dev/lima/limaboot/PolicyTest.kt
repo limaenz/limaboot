@@ -88,10 +88,23 @@ class PolicyTest {
             .actions.isEmpty())
     }
 
+    @Test fun restartRequiresBothValidSystemConnections() {
+        val valid = mapOf(Role.WINDOWS to Access("https://windows.example.ts.net", "a".repeat(32)),
+            Role.FEDORA to Access("https://fedora.example.ts.net", "b".repeat(32)))
+        assertTrue(valid.bothSystemsConfigured())
+        for (role in valid.keys) {
+            assertFalse((valid - role).bothSystemsConfigured())
+            assertFalse((valid + (role to Access())).bothSystemsConfigured())
+            assertFalse((valid + (role to valid.getValue(role).copy(key = "bad"))).bothSystemsConfigured())
+        }
+    }
+
     @Test fun restartCapabilityRequiresAllPrerequisites() {
         val direct = hub.copy(actions = setOf("power_on", "restart"))
         for (vpn in bits) for (pc in bits) for (grace in bits) {
-            val actions = direct.allowRestart(vpn, pc, grace).actions
+            val gated = direct.allowRestart(vpn, pc, grace)
+            assertEquals(vpn && pc && grace, gated.restartDeferred)
+            val actions = gated.actions
             assertEquals(vpn && pc && !grace, "restart" in actions)
             assertTrue("power_on" in actions)
         }

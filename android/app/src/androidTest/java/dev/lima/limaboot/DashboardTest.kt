@@ -258,6 +258,12 @@ class DashboardTest {
         ui.onNodeWithText("Cancel").performClick()
         ui.onNodeWithText("Restart outlet").performScrollTo().performClick()
         ui.runOnIdle { assertFalse(panel.confirmation!!.playAfter); panel.confirmation = null }
+        ui.runOnIdle { panel.state = Snapshot(listOf(hub.allowRestart(true, true, true))) }
+        val guard = "Restart is paused for five minutes after a power request."
+        ui.onNodeWithText(guard).performScrollTo().assertIsDisplayed()
+        ui.onNodeWithText("Restart outlet").assertDoesNotExist()
+        ui.runOnIdle { panel.state = Snapshot(listOf(hub.allowRestart(false, true, true))) }
+        ui.onNodeWithText(guard).assertDoesNotExist()
         ui.runOnIdle { panel.offerVpn = true }
         ui.onNodeWithText("Restart outlet").assertDoesNotExist()
         ui.onNodeWithText("Start gaming").assertDoesNotExist()

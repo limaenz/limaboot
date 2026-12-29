@@ -68,6 +68,8 @@ Respect [Android desktop windowing](https://developer.android.com/develop/adapti
 
 ### 4. Measure the complete setup
 
+Exercise Panel with simulated outlets. Revoke VPN, configuration or session access between writes and verify the second write is blocked. Assert that markBoot runs before restoration even on a lost acknowledgment. Drive onPause, onStop and holdingBoot through focus loss, cancellation, monitor removal and resume. Verify recovery guidance survives refresh without automatically restoring power.
+
 Use [quality gates](quality.md) and the [DeX field procedure](dex.md#performance-and-acceptance). Fix the offline port check first. Collect a short local, redacted run report on Android so it survives the Fedora-to-Windows switch. Record elapsed times for status, stream probe, client launch and return. Mark first frame unknown unless independently observed. Do not store credentials, host names, device IDs, screenshots or raw logs.
 
 Start with one physical monitor, one controller and the current 1080p60 profile. Repeat with the TV, resized and rotated windows, hotplug, additional controllers, direct LAN and remote Tailscale. Stop diagnostic mirrors before timing. Compare identical moving scenes, frame drops, decoding, network, heat and battery over sustained runs. Report idle desktop measurements separately. Validate that a second launch works without a developer tool. Keep native desktop customization and legacy service removal separate from this gate.

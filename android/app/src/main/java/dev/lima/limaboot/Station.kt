@@ -24,6 +24,11 @@ enum class Role(val id: String, val title: String) {
     WINDOWS("windows", "Windows 11"), FEDORA("fedora", "Fedora"), PLUGS("plugs", "Smart plugs")
 }
 
+internal fun Map<Role, Access>.bothSystemsConfigured() =
+    listOf(Role.WINDOWS, Role.FEDORA).all { role ->
+        get(role)?.let { it.url.isNotBlank() && it.valid() } == true
+    }
+
 data class Access(val url: String = "", val key: String = "") {
     override fun toString() = "Access(configured=${url.isNotEmpty()})"
 
@@ -64,7 +69,8 @@ data class Host(
     val plugs: Map<String, Plug>,
     val challenge: String? = null,
     val needsUpdate: Boolean = false,
-    val direct: Boolean = false
+    val direct: Boolean = false,
+    val restartDeferred: Boolean = false
 )
 
 // This provisional threshold has not been calibrated. A sleeping PC can fit it,

@@ -84,7 +84,14 @@ internal class Outlets(private val vault: Vault) {
 internal const val BOOT_GRACE = 5 * 60 * 1000L
 internal fun booting(start: Long, now: Long) = start >= 0 && now >= start && now - start < BOOT_GRACE
 internal fun Host.allowRestart(connected: Boolean, configured: Boolean, inGrace: Boolean) =
-    if (connected && configured && !inGrace) this else copy(actions = actions - "restart")
+    if (connected && configured && !inGrace) this else copy(
+        actions = actions - "restart",
+        restartDeferred = connected && configured && inGrace && "restart" in actions
+    )
+
+internal const val RESTART_OFF = "Outlet is off. Select the room and use Power on."
+internal fun Snapshot.restartNotice() = if (canStart) RESTART_OFF
+    else "Outlet restart unconfirmed. Refresh before trying again."
 
 internal class Restart(val status: Snapshot, val completed: Boolean)
 

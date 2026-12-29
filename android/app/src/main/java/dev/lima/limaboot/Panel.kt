@@ -54,7 +54,7 @@ internal class Panel(application: Application) : AndroidViewModel(application), 
             ?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
     }
 
-    private fun pcConfigured() = config.any { (role, access) ->
+    private fun anySystemConfigured() = config.any { (role, access) ->
         role != Role.PLUGS && access.url.isNotBlank() && access.valid()
     }
 
@@ -83,11 +83,10 @@ internal class Panel(application: Application) : AndroidViewModel(application), 
         val raw = if (pcOnly) Station.read(config - Role.PLUGS, probeStream = probeStream)
             else Station.read(config, if (mapping.isEmpty()) null else ({ outlets.read(mapping) }), probeStream, onHost)
         val connected = vpnConnected()
-        val configured = pcConfigured()
-        offerVpn = raw.pc == null && !raw.conflict && configured && !connected &&
+        offerVpn = raw.pc == null && !raw.conflict && anySystemConfigured() && !connected &&
             connectIntent().resolveActivity(getApplication<Application>().packageManager) != null
         val result = if (raw.hub?.direct == true) raw.copy(hosts = raw.hosts.map {
-            if (it === raw.hub) it.allowRestart(connected, configured, inGrace()) else it
+            if (it === raw.hub) it.allowRestart(connected, config.bothSystemsConfigured(), inGrace()) else it
         }) else raw
         if (pcOnly) return result
         energy = result.hub?.takeIf { it.direct }?.plugs.orEmpty().mapNotNull { (room, plug) ->
@@ -160,6 +159,7 @@ internal class Panel(application: Application) : AndroidViewModel(application), 
 
     private fun publish(result: Snapshot) {
         state = result
+        if (notice == RESTART_OFF && !result.canStart) notice = ""
         val review = shutdownReview ?: return
         if (!review.retain(result, offlineObserved)) {
             dismissReview()
@@ -180,7 +180,7 @@ internal class Panel(application: Application) : AndroidViewModel(application), 
                     state = Snapshot(seen + listOfNotNull(state.hub), checkedAt = state.checkedAt)
                 }
                 publish(result)
-                notice = ""
+                if (notice != RESTART_OFF) notice = ""
             } finally {
                 busy = false
             }
@@ -233,7 +233,7 @@ internal class Panel(application: Application) : AndroidViewModel(application), 
                     val mapping = ids
                     notice = "Restarting outlet…"
                     val result = restartOutlet(item.room, fresh, {
-                        session == startSession && mapping == ids && vpnConnected() && pcConfigured() && !inGrace()
+                        session == startSession && mapping == ids && vpnConnected() && config.bothSystemsConfigured() && !inGrace()
                     }, { read() }, { on ->
                         if (on) {
                             notice = "Restoring power…"
@@ -245,7 +245,7 @@ internal class Panel(application: Application) : AndroidViewModel(application), 
                     }, { delay(it) })
                     state = result.status
                     if (!result.completed) {
-                        notice = "Outlet restart unconfirmed. Refresh before trying again."
+                        notice = result.status.restartNotice()
                         return@launch
                     }
                 } else if (target.direct) {
@@ -284,6 +284,7 @@ internal class Panel(application: Application) : AndroidViewModel(application), 
             } catch (_: Exception) {
                 notice = "Request unconfirmed. Refresh before trying again."
                 state = read()
+                if (item.action == "restart") notice = state.restartNotice()
             } finally {
                 commands.unlock()
                 busy = false

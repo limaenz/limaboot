@@ -58,6 +58,23 @@ No live power command or Windows game was run. A real player return, HDMI reconn
 
 ### 0.20.0 candidate
 
-The host gate passed 61 JVM tests, 14 Python agent tests, four placement tests and five PowerShell checks. Lint reported 15 advisories and no errors. Release, QA and QA instrumentation APKs compiled. RestartTest covers both rooms, loss of consent, transient PC or status vetoes, interrupted cycles, mismatched hubs, stale echoes and missing acknowledgements. The two-cycle test follows shutdown into a separately confirmed restart. All power operations were simulated.
+The host gate passed 64 JVM tests, 14 Python agent tests, four placement tests and five PowerShell checks. Lint reported 15 advisories and no errors. Release, QA and QA instrumentation APKs compiled. RestartTest covers both rooms, loss of consent, transient PC or status vetoes, interrupted cycles, mismatched hubs, stale echoes and missing acknowledgements. The two-cycle test follows shutdown into a separately confirmed restart. All power operations were simulated. A local HTTP 503 fixture with immediate retry received two control POSTs and one protected command POST.
 
 The S25 FE was unavailable. The Android suite, physical restart, visible DeX focus changes, HDMI replacement and live player handoff were not run. The 5 W ceiling is an uncalibrated guard. No release was installed.
+
+## First owner-operated session
+
+Use the reviewed build after device QA. Record the build, date, room, display mode and controller count. Only the owner operates real power controls. Stop on uncertainty, sleep, updates, a mismatched room or an unexpected reading. Never infer shutdown from network loss or a low reading. Leave the 5 W ceiling unchanged until field measurements have been reviewed.
+
+| Step | Result and observations |
+| --- | --- |
+| Physically confirm full shutdown. Record the powered room's watts every 30 seconds for at least three minutes. Verify the other relay is off. | Pending · times and watts |
+| Select Restart outlet only if eligible and still physically off. Verify the room before confirming. Start timing at confirmation. | Pending · room and relay sequence |
+| Record when Windows responds and when Rubylight becomes ready. | Pending · seconds to each |
+| Check whether Windows signed in automatically. | Pending · yes or no |
+| Start gaming on DeX and play for 15 minutes. Check fullscreen edges, audio, input and stalls. | Pending · interruptions |
+| Exit the player to limaboot without shutting down. | Pending · return and focus |
+| Resume the same desktop with the controller. | Pending · time and focus |
+| Return and confirm Stop gaming. Verify normal OS shutdown with the outlet still on. | Pending · shutdown time and relay |
+| Physically verify shutdown again. Repeat the same timed watt readings. | Pending · times and watts |
+| Next day, confirm shutdown and the room again. Select Start gaming and verify the confirmed restart and desktop handoff. | Pending · time to play and prompts |

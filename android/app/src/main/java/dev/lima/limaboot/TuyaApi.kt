@@ -64,7 +64,6 @@ internal class TuyaApi(private val vault: Vault) {
         .connectTimeout(3, TimeUnit.SECONDS).callTimeout(6, TimeUnit.SECONDS).build()
     // Only status reads may recover from a stale pooled connection or try another route.
     private val reads = http.newBuilder().retryOnConnectionFailure(true).build()
-    private val json = "application/json".toMediaType()
 
     private fun execute(request: Request, client: OkHttpClient = http): JSONObject = client.newCall(request).execute().use {
         check(it.isSuccessful)
@@ -105,14 +104,7 @@ internal class TuyaApi(private val vault: Vault) {
         envelope.headers(session.getString("access"), System.currentTimeMillis(), payload)
             .forEach { (k, v) -> request.header(k, v) }
         if (body != null) {
-            // A 503 with Retry-After: 0 can otherwise replay a command even on a no-retry client.
-            val command = JSONObject().put("encdata", payload).toString().toRequestBody(json)
-            request.post(object : okhttp3.RequestBody() {
-                override fun contentType() = command.contentType()
-                override fun contentLength() = command.contentLength()
-                override fun writeTo(sink: okio.BufferedSink) = command.writeTo(sink)
-                override fun isOneShot() = true
-            })
+            request.post(relayBody(payload))
         }
         val readOnly = body == null && path == "/v1.0/m/life/ha/devices/detail"
         val response = execute(request.build(), if (readOnly) reads else http)
@@ -141,5 +133,16 @@ internal class TuyaApi(private val vault: Vault) {
     @Synchronized fun unlink() {
         vault.forget("rooms")
         vault.forget("tuya")
+    }
+}
+
+internal fun relayBody(payload: String): okhttp3.RequestBody {
+    // A 503 with Retry-After: 0 can otherwise replay a command even on a no-retry client.
+    val command = JSONObject().put("encdata", payload).toString().toRequestBody("application/json".toMediaType())
+    return object : okhttp3.RequestBody() {
+        override fun contentType() = command.contentType()
+        override fun contentLength() = command.contentLength()
+        override fun writeTo(sink: okio.BufferedSink) = command.writeTo(sink)
+        override fun isOneShot() = true
     }
 }

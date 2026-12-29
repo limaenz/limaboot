@@ -6,6 +6,16 @@ import org.junit.Test
 
 /** A simulated outlet only. No network and no real relay. */
 class RestartTest {
+    @Test fun recoveryRequiresVerifiedOffState() {
+        val outlet = Outlet("office")
+        assertNotEquals(RESTART_OFF, outlet.status().restartNotice())
+        outlet.on = false
+        assertEquals(RESTART_OFF, outlet.status().restartNotice())
+        outlet.pc = true
+        assertNotEquals(RESTART_OFF, outlet.status().restartNotice())
+        assertNotEquals(RESTART_OFF, Snapshot().restartNotice())
+    }
+
     private class Outlet(val room: String) {
         val log = mutableListOf<String>()
         var on = true

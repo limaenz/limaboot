@@ -257,6 +257,8 @@ private fun Status(panel: DashboardPort, dex: Boolean, spacious: Boolean, settin
                     .then(if (enabled) Modifier.padSelect(restart) else Modifier), enabled = enabled) {
                     Text("Restart outlet")
                 }
+            } else if (hub?.restartDeferred == true && state.poweredRoom?.let { hub.plugs[it]?.watts.resting() } == true) {
+                Text("Restart is paused for five minutes after a power request.", color = ash)
             } else if (hub != null && state.poweredRoom?.let { hub.plugs[it]?.watts.resting() } == false) Text(String.format(Locale.US,
                 "Restart outlet appears at %.0f W or less.", RESTING_WATTS), color = ash)
         }

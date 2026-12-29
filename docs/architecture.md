@@ -23,7 +23,7 @@ Both shutdown flows consume a ShutdownRequest. Optional outlet evidence is colle
 | Both relays off | Power on | Exact room pair, selected room, confirmation and a fresh reading | Do not retry a cloud write. Report uncertain state. |
 | Fedora responds | Start gaming | Confirm restart, same Fedora instance, fresh challenge | Stay on the dashboard. |
 | Windows responds | Start gaming | Single verified Windows host, stream probe, eligible focused screen | Keep waiting or cancel. |
-| One powered direct outlet at 0–5 W | Restart outlet or Start gaming | Explicit full-shutdown confirmation, fresh same-room check, configured PC, VPN, other relay off, boot grace elapsed | Abort on veto. Only repeat reads of a lagging relay state. |
+| One powered direct outlet at 0–5 W | Restart outlet or Start gaming | Explicit full-shutdown confirmation, fresh same-room check, both Windows and Fedora services configured, VPN, other relay off, boot grace elapsed | Abort on veto. Only repeat reads of a lagging relay state. |
 | Energized outlet without restart eligibility | Start gaming | Wait for Windows if available | No relay command. |
 | Multiple PCs | Any power action | None allowed | Check connection settings. |
 | Tracked game | Stop gaming | Explicit confirmation, fresh challenge and matching Windows instance | End the phone session. Leave power on. |
@@ -32,7 +32,7 @@ Both shutdown flows consume a ShutdownRequest. Optional outlet evidence is colle
 
 ## Restart and focus policy
 
-The outlet restart is independent of the 30–300 second shutdown review. The raw reading can be stale even after a successful request. Only the user can confirm full shutdown. An active Android VPN transport is required but does not identify the VPN provider or establish reachability. Any responding computer vetoes the restart. A missing VPN client shortcut cannot bypass this gate.
+The outlet restart is independent of the 30–300 second shutdown review. The raw reading can be stale even after a successful request. Only the user can confirm full shutdown. An active Android VPN transport is required but does not identify the VPN provider or establish reachability. Both system connections must be valid before offering restart and before each write. One configured system still qualifies for the VPN shortcut. Any responding computer vetoes the restart. If interrupted with both relays verified off, the recovery hint survives dashboard refresh while Power on remains available. A missing VPN client shortcut cannot bypass this gate.
 
 Panel serializes relay operations across activities. It consumes the displayed confirmation before re-reading, checks the original room and rechecks session ownership before each write. The relay command body is single-use. After at least ten seconds, the same direct hub must report both outlets off before power returns. A stale echo allows at most two additional reads at two-second intervals. A PC response during off verification, conflict, unexpected room or read error stops the cycle. A lost response may mean a write already took effect. No deferred write survives process death.
 
