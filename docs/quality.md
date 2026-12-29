@@ -71,7 +71,7 @@ The expanded QA run passed 19 tests in 21.474 seconds on the same S25 FE. Activi
 
 ### 0.21.0
 
-The host gate passed 75 JVM tests, the Python agent and placement suites and the PowerShell checks. Lint reported 11 advisories and no errors. The unsigned release measured 1,409,191 bytes. All 21 instrumented tests passed on the S25 FE in 24.224 seconds, and the QA packages were removed.
+The host gate passed 75 JVM tests, the Python agent and placement suites and the PowerShell checks. Lint reported 11 advisories and no errors. The unsigned release measured 1,409,191 bytes. All 21 instrumented tests passed on the S25 FE in 23.799 seconds, and the QA packages were removed.
 
 The release updated 0.20.0 (24) to 0.21.0 (25) in place with the same certificate and no cleared data. On the 1920 × 1080 TV display, a capture showed Fedora, both outlet states, the live watts and Start gaming with initial focus. With a 40 px caption present, the dashboard pointed to the full-screen icon. Selecting that icon removed the caption and the hint. A first build relied on the refusal callback and showed nothing, because One UI 9 never calls it. The dashboard now watches the caption instead.
 

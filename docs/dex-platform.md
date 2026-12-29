@@ -95,7 +95,7 @@ On December 29, 2026 this was checked on the S25 FE with limaboot 0.20.0 and 0.2
 
 - `requestFullscreenMode` was refused on every attempt, and the app received no callback. Launching with a fullscreen windowing mode also opened a freeform window.
 - The window icon removed the caption and filled 1920 × 1080 without a developer tool. Android calls this state immersive. The task stays freeform and still reports multi-window mode, so limaboot reads the caption inset instead.
-- The state survived opening Nightjar and returning to the same limaboot window. An in-place app update also kept it. A force-stop ended it. Persistence after closing the window normally was not established.
+- The state survived opening Nightjar and returning to the same limaboot window. An in-place app update kept it in two of three trials. A force-stop ended it. Persistence after closing the window normally was not established.
 - Nightjar's PC list opened in a separate window with its own caption and icon. Its player activity is declared `singleTask`, so it is expected to use its own window as well. That needs a real stream to confirm.
 
 [Android Authority](https://www.androidauthority.com/samsung-dex-one-ui-8-full-screen-3582164/) documented a long press on Maximize after maximizing in One UI 8. [Samsung Community](https://eu.community.samsung.com/t5/mobile-apps-services/help-with-new-dex-in-one-ui-8/m-p/13305735) discusses the same symptoms. Menu paths and [keyboard shortcuts](https://www.reddit.com/r/SamsungDex/comments/1r0m7lp/) vary by build.
