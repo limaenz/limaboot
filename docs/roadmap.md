@@ -6,7 +6,6 @@ Baseline [0.17.0](https://github.com/limaenz/limaboot/tree/b07dc5559b72b26a07faf
 
 - Borderless detection reads the window caption. The app points to the DeX control that works and no longer offers one that the OS refuses.
 - The activity report records the field session by itself, including outlet watts with no PC responding.
-- The release gates run on GitHub for every pull request and every change to main.
 
 The owner-operated session is the remaining step. Its [checklist](quality.md#first-owner-operated-session) no longer needs handwritten timings.
 
