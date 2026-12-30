@@ -10,6 +10,8 @@ Run from the repository root with JDK 17, Python 3.10+, Android SDK Platform 37.
 | Windows | PowerShell 7 on PATH during the host gate | Simulate both streaming ports, missing tools, conflicting services, malformed output and boot task mismatches. A skip is not a Windows pass. |
 | Service | Python unittest suite in agent | Identity, challenge lifetime, replay, command failures, readings and energy tests pass using fakes. |
 | Display | Python unittest suite in android/tools | Reject inactive, ambiguous, mismatched, zero-size and internal tasks. Accept exact portrait and landscape bounds. A caption or nonzero inset fails the borderless check. |
+| Outlet decisions | PowerTest | Both outlets on after a shutdown can start from either room. One low reading, a gap, a load, a PC answer or a lost VPN blocks a cut. Only the selected relay is written. |
+| Palette | PaletteTest | Text has at least 7:1 contrast on every surface, control edges 4.5:1, and every state has its own icon and words. |
 | Outlet restart | RestartTest and ConsoleSessionTest | Simulate both rooms, vetoes before and after off, stale echoes, missing acknowledgements, cancellation and explicit recovery. No write retries. |
 | Command replay | RelayBodyTest | The local 503 fixture receives two control POSTs and one one-shot command POST. |
 | Boot lifecycle | BootLifecycleTest | Revoke VPN, either system, session, room mapping or grace eligibility before each write. Mark boot only after verified off and before on, even when acknowledgment is lost. Check display loss, cancellation, focus return and stop decisions with simulated equipment. |
@@ -22,6 +24,29 @@ Run from the repository root with JDK 17, Python 3.10+, Android SDK Platform 37.
 
 The Android suite checks the official Nightjar signature and shortcut when installed. It does not launch a stream. The Android suite uses the real composables with an isolated port. It injects logical window sizes, display changes, A presses and D-pad input. Cancel must receive confirmation focus. Down from Resume Desktop must reach the keep-on action. Actual HDMI, device rotation, controller mapping and task placement still require observation. Run the host gate before the device gate. Avoid running both builds concurrently.
 
+### Simulated PC
+
+QA builds include a simulated PC with two outlets. It replaces every network call, so no real relay can change. Only ADB can reach it, and release builds do not contain it.
+
+```sh
+adb install -t android/app/build/outputs/apk/qa/app-qa.apk
+adb shell cmd notification allow_dnd br.dev.estacao.qa
+adb shell content call --uri content://br.dev.estacao.qa.simulator --method set --arg office=on,living_room=on,pc=off
+adb shell am force-stop br.dev.estacao.qa
+```
+
+Open the QA app after the first `set`. Later calls change the running scene. `--method log` lists every simulated relay write, and `--method clear` empties the app again.
+
+| Key | Values |
+| --- | --- |
+| `office`, `living_room` | `on`, `off`, `offline` |
+| `plugged` | The room with the PC |
+| `pc` | `off`, `windows`, `fedora` |
+| `boot` | Seconds until the PC answers |
+| `faults` | Joined with `+`: `vpn`, `cloud`, `service`, `stream`, `unread`, `loaded`, `slow`, `refuse`, `ignore_off`, `ignore_on`, `lost_ack` |
+
+Add the fault `stream` to stop before the real Nightjar opens. Uninstall the QA app when you finish.
+
 ## Manual regression matrix
 
 | Setup and steps | Required result |
@@ -29,7 +54,7 @@ The Android suite checks the official Nightjar signature and shortcut when insta
 | Phone only, rotate twice. Repeat at larger system font and in a resized window. | One PC identity, the same power and switch controls, accessible outlet rows. No Start gaming, fit command or Nightjar launch. |
 | Open a confirmation, cancel it, then repeat and let it expire. Leave the app with a dialog open. | No call on cancel, timeout or return. Never confirm a live power operation for QA. |
 | Connect one external display with the phone unlocked. Repeat with zero, one and multiple controllers. | Routine opens the dashboard. Controller count tracks physical devices. No automatic game, restart or power command. |
-| With simulated devices only, show one outlet at 5 W and the other off. Repeat at 5.1 W, without VPN, with a missing reading, during boot grace and with a responding PC. | Only the first case can ask for explicit shutdown confirmation. Cancel must own initial focus. Verify phone and DeX routes. |
+| With the [simulator](#simulated-pc), show both outlets on and idle. Repeat with one on, without VPN, with a missing reading, under load, during boot grace and with a responding PC. | Only an idle outlet with every condition met offers Turn off or a restart. The others say why. Cancel must own initial focus. Verify phone and DeX routes. |
 | With a fake Windows service, move focus away while booting. Return immediately, then after 15 seconds. Remove the display while waiting. | Hold in the visible unfocused window, probe again after expiry, cancel on display loss. No phone launch. |
 | Switch to mirroring, background the dashboard or unplug HDMI during preparation using a simulated host. | No launch on the phone. Reconnect without an implicit restart. |
 | Open Display and controls, then Check fit. Inspect the four edges, circle and inset guides. Exit and return from Nightjar. | No clipped controls or stretched circle. Verify caption absence separately. Record HDMI input and refresh rate. |
@@ -78,6 +103,37 @@ The release updated 0.20.0 (24) to 0.21.0 (25) in place with the same certificat
 No power command, switch or player launch was sent. The live activity report, the Nightjar window during a stream and the 5 W ceiling still need the owner-operated session.
 
 Kotlin 2.5.0, coroutines 1.11.0 and ZXing 3.6.0 are in use. OkHttp 5 requires compileSdk 37, and Compose BOM 2026.12.00 requires Android Gradle plugin 9.1. Both wait for a separate toolchain migration.
+
+### 0.23.0
+
+The reported dead end was reproduced first: with both outlets on at 0.0 W after a normal shutdown, the previous code never offered a start. The regression test failed on 0.22.4 and passes now.
+
+The host gate passed 104 JVM tests, 14 agent tests and four placement tests. PowerShell was not installed, so the Windows fixtures were skipped. Lint reported 3 advisories and no errors. The unsigned release measured 1,560,617 bytes. The 26 instrumented tests passed on the S25 FE in 30.7 seconds.
+
+**Simulated PC on the S25 FE, docked to the 1920 × 1080 Philips TV.** No real relay was involved:
+
+| Journey | Result |
+| --- | --- |
+| Both outlets on, choose Living room, Start gaming, Windows answers after 12 seconds | Pass, once. Two writes, both to Living room. Nightjar opened 60 seconds after Start gaming and reported the unknown simulated PC. |
+| Cancel during the 30-second check | Pass. No write. |
+| VPN lost during the check | Pass. No write. The dashboard offered Connect Tailscale. |
+| Outlet ignores Turn off | Pass. One write and no retry. The dashboard asked for a refresh. |
+| Both off, Fedora or Windows running, VPN off, outlet service down, PC service down, no power reading, loaded outlet, outlet offline | Reviewed on the TV. Each state named its reason and one next step. |
+| Connections, Display and controls, the gaming page and its shutdown dialog | Reviewed on the TV. Connections used a temporary QA build, because the real page blocks screenshots. |
+| Phone in portrait and landscape | Reviewed. Main action and both outlets fit on one portrait screen. |
+
+**Installed release.** The update from 0.22.4 (30) to 0.23.0 (31) kept the certificate, the connections and the full-screen permissions. On the TV it read Fedora and both real outlets, and kept both protected while Fedora was running.
+
+Release builds measured on the TV with the same script. Idle values are one 15-second sample each, so small differences mean little:
+
+| Measure | 0.22.4 | 0.23.0 |
+| --- | --- | --- |
+| Cold start, median of 5 | 148 ms (141–167) | 141 ms (136–170) |
+| CPU time while idle | 0.11 s | 0.04 s |
+| Frames drawn while idle | 1 | 0 |
+| Memory (PSS) | 64.2 MB | 68.7 MB |
+
+Not tested: cutting a real outlet, a real start after a shutdown, a Windows stream with this version, unplugging HDMI and a resized DeX window. The instrumented suite covers window sizes and display loss with simulated input.
 
 ### 0.22.4
 

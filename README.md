@@ -10,7 +10,7 @@ The phone uses the same controls in portrait and landscape. Gaming appears only 
 2. [Link the outlets](#link-the-outlets) for direct power readings and room selection. Enable power-on after AC restoration in firmware if you want the PC to start when an outlet turns on.
 3. For streaming, pair [Nightjar](https://github.com/RamazanKara/nightjar) with Rubylight on Windows. Use the [gaming setup](docs/gaming.md) for external-display launch, interruption controls and the return flow. Fedora has no gaming controls.
 
-The OLED dashboard stacks controls in portrait and separates system actions and outlets in wide windows. A single reachable system gets its own controls. If both respond, check your addresses. If neither responds, check the phone's VPN and the desktop network. **Connect Tailscale** is offered on compatible phones without an active VPN when the PC is unreachable and startup is unavailable.
+The OLED dashboard stacks controls in portrait and uses two panes in wide windows. The title says what is happening, the line below says what to do, and each state has its own color, icon and words: blue for limaboot's actions and progress, green for on, amber for needs attention and coral for confirming a loss of power. A single reachable system gets its own controls. If both respond, check your addresses. If neither responds, check the phone's VPN and the desktop network. **Connect Tailscale** is offered on compatible phones without an active VPN when the PC is unreachable and startup is unavailable.
 
 ## DeX and maintenance
 
@@ -28,11 +28,16 @@ Routine operation needs internet access to Tuya and powered, connected plugs. No
 
 ## Power and shutdown
 
-- **Power on** appears when both outlets report off, no PC responds and no blocking error is present. Confirm the room where the PC is plugged in. Windows 11 remains the GRUB default.
-- **Restart outlet** can start a fully shut-down PC when its outlet is still on. **Start gaming** offers the same confirmation on DeX. Independently verify the PC is off before choosing **PC is off · Restart**. Never confirm during sleep, startup, updates or uncertainty. Tuya may repeat an old reading.
-- The action requires an active VPN, both Windows and Fedora services configured, a single powered direct Tuya outlet reporting 0–5 W, the other outlet off, no responding PC or blocking error and no recent boot request. The 5 W ceiling is provisional. The phone checks again after confirmation, sends one off command, waits at least ten seconds and requires both outlets to report off before sending one on command to the same room. If interrupted, refresh and use **Power on** only if both outlets report off.
+Choose the room where the PC is plugged in. limaboot only ever writes to that outlet.
+
+- **Start gaming** and **Start PC** turn the room on if its outlet is off. If the outlet is already on, which is normal after a shutdown, they restart it: off for ten seconds, then on. Windows 11 remains the GRUB default.
+- **Turn off** and **Turn on** control each outlet by itself. The other outlet stays as it is.
+- Removing power needs an active VPN, both Windows and Fedora configured, no answer from either system, no service error, no power request in the last five minutes and a reading of 0–5 W. The dialog lists every step first. After you confirm that the PC is off, limaboot watches until the readings have agreed for 30 seconds, and you can cancel during that time. One low reading or a failed network check is never enough.
+- **Independently verify full shutdown first.** Sleep, updates or an old cloud reading can look the same, and the 5 W ceiling is provisional. If you are unsure, cancel.
+- Each command is sent once and then verified. If a restart stops halfway, that outlet stays off and **Turn on** recovers it.
+- Outlets stay protected while a PC answers, while the VPN is off and for five minutes after a power request. The dashboard says why.
 - **Switch** and **Shut down** require confirmation and a fresh service challenge. Confirmations expire after 30 seconds or when leaving the app. On the DeX display, **Start gaming** checks Rubylight before opening Desktop. Keep the dashboard visible.
-- **Shut down** and confirmed **Stop gaming** both leave power connected. After an accepted request, **Disconnect outlet** is available only for the same single powered room, originally above 10 W, then at most 5 W during the 30–300 second review window, with the other outlet off, no PC response and no blocking errors. It requires a new check and separate confirmation. **Independently verify full shutdown first.** Sleep, updates, a network failure or an old cloud reading can mislead you. If unsure, leave power connected.
+- **Shut down** and confirmed **Stop gaming** both leave power connected. **Turn off** becomes available once the conditions above hold.
 
 ## Energy
 
@@ -53,7 +58,7 @@ The first command uses simulated power operations. When PowerShell 7 is on PATH,
 
 ## Project status
 
-Experimental version 0.22.4. See the [console roadmap](docs/roadmap.md). Automated tests cover simulated power transitions. An owner-operated session completed startup, streaming, safe shutdown, an outlet restart and an OS switch. A full-screen stream with this version remains a field check.
+Experimental version 0.23.0. See the [console roadmap](docs/roadmap.md). Automated tests and a simulated PC cover the power transitions. An owner-operated session with 0.21.0 completed startup, streaming, safe shutdown, an outlet restart and an OS switch. Restarting a real outlet and a full-screen stream with this version remain field checks.
 
 ## Contributing
 

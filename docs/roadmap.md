@@ -2,7 +2,18 @@
 
 Baseline [0.17.0](https://github.com/limaenz/limaboot/tree/b07dc5559b72b26a07fafdcf50f0acf237579ee0). The initial review below describes the baseline. The delivery order includes outstanding field work. The [runtime architecture](architecture.md) and [field record](quality.md) describe the current build.
 
-## 0.22.4
+## 0.23.0
+
+- Start gaming works after a normal shutdown, when both outlets are still on. It used to wait forever.
+- Each outlet has its own Turn off and Turn on. The other outlet is never written.
+- Before removing power, limaboot watches for 30 seconds of silence. The dialog and the progress screen show the same numbered steps.
+- DeX uses the whole window in every state, with text sized for a TV and a visible focus ring for controllers.
+- A new palette gives each state one color, icon and label. Text has at least 7:1 contrast.
+- Waiting stops by itself when the PC turns out to be off.
+
+The next field session should restart a real outlet from Start gaming.
+
+## Delivered in 0.22.4
 
 - The build uses Gradle 9.9.4, Android Gradle plugin 9.5.3, OkHttp 5.5.1 and Compose BOM 2026.12.00. The app still targets Android 16 (API 36).
 
