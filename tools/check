@@ -11,6 +11,6 @@ else
 fi
 python3 -B -m unittest discover -s agent
 python3 -B -m unittest discover -s android/tools
-./android/gradlew -p android --console=plain :app:testDebugUnitTest :app:lintDebug \
+./android/gradlew -p android --console=plain :app:testQaUnitTest :app:lintDebug \
     :app:assembleRelease :app:assembleQa :app:assembleQaAndroidTest
 python3 -B tools/verify.py

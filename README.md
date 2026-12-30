@@ -42,7 +42,7 @@ The [optional Fedora monitor](docs/agents.md#energy-history) records separate hi
 
 ## Build and test
 
-Use JDK 17, Android SDK 36, and Python 3.10 or later. Set `ANDROID_HOME` or create `android/local.properties`.
+Use JDK 17, Android SDK Platform 37.1, and Python 3.10 or later. Set `ANDROID_HOME` or create `android/local.properties`.
 
 ```sh
 ./tools/check
@@ -53,7 +53,7 @@ The first command uses simulated power operations. When PowerShell 7 is on PATH,
 
 ## Project status
 
-Experimental version 0.22.3. See the [console roadmap](docs/roadmap.md). Automated tests cover simulated power transitions. An owner-operated session completed startup, streaming, safe shutdown, an outlet restart and an OS switch. A full-screen stream with this version remains a field check.
+Experimental version 0.22.4. See the [console roadmap](docs/roadmap.md). Automated tests cover simulated power transitions. An owner-operated session completed startup, streaming, safe shutdown, an outlet restart and an OS switch. A full-screen stream with this version remains a field check.
 
 ## Contributing
 
