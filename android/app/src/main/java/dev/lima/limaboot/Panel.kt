@@ -2,8 +2,6 @@ package dev.lima.limaboot
 
 import android.app.Application
 import android.content.Intent
-import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
 import android.os.SystemClock
 import androidx.compose.runtime.*
 import androidx.core.content.edit
@@ -13,8 +11,13 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+internal const val WATCH_LIMIT = 240_000L
+private enum class Watch { REACHED, OFF }
+
 data class Confirmation(val host: Host, val action: String, val title: String, val detail: String, val room: String,
-    val createdAt: Long = SystemClock.elapsedRealtime(), val playAfter: Boolean = false) {
+    val createdAt: Long = SystemClock.elapsedRealtime(), val playAfter: Boolean = false,
+    /** What happens after the user confirms, in order. */
+    val steps: List<String> = emptyList()) {
     fun validGamingAction() = when (action) {
         "switch" -> host.role == Role.FEDORA && room.isEmpty()
         "power_on", "restart" -> host.role == Role.PLUGS && room in rooms
@@ -48,11 +51,8 @@ internal class Panel(application: Application) : AndroidViewModel(application), 
     override var offerVpn by mutableStateOf(false)
         private set
 
-    private fun vpnConnected(): Boolean {
-        val network = getApplication<Application>().getSystemService(ConnectivityManager::class.java) ?: return false
-        return network.getNetworkCapabilities(network.activeNetwork)
-            ?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
-    }
+    private val grid = Grid.create(application, outlets)
+    private fun vpnConnected() = grid.vpn()
 
     private fun anySystemConfigured() = config.any { (role, access) ->
         role != Role.PLUGS && access.url.isNotBlank() && access.valid()
@@ -80,6 +80,7 @@ internal class Panel(application: Application) : AndroidViewModel(application), 
         linked = outlets.linked()
         ids = outlets.mapping()
         energy = emptyMap()
+        quiet = emptyMap()
         state = Snapshot()
         dismissReview()
     }
@@ -93,18 +94,39 @@ internal class Panel(application: Application) : AndroidViewModel(application), 
     private fun inGrace() = booting(preferences.getLong("boot", -1), SystemClock.elapsedRealtime()) ||
         booting(preferences.getLong("bootWall", -1), System.currentTimeMillis())
 
+    /** Time left in which a recent power request can still explain a silent PC. */
+    override val guardLeft: Long get() = maxOf(
+        left(preferences.getLong("boot", -1), SystemClock.elapsedRealtime()),
+        left(preferences.getLong("bootWall", -1), System.currentTimeMillis()))
+
+    private fun left(start: Long, now: Long) = if (booting(start, now)) BOOT_GRACE - (now - start) else 0L
+
+    override var homeRoom by mutableStateOf(preferences.getString("home", null))
+        private set
+    override var quiet by mutableStateOf(emptyMap<String, Quiet>())
+        private set
+
     private suspend fun read(probeStream: Boolean = false, pcOnly: Boolean = false,
                              onHost: (Host) -> Unit = {}): Snapshot {
         val mapping = ids
-        val raw = if (pcOnly) Station.read(config - Role.PLUGS, probeStream = probeStream)
-            else Station.read(config, if (mapping.isEmpty()) null else ({ outlets.read(mapping) }), probeStream, onHost)
+        val raw = if (pcOnly) grid.read(config - Role.PLUGS, emptyMap(), probeStream)
+            else grid.read(config, mapping, probeStream, onHost)
         val connected = vpnConnected()
         offerVpn = raw.pc == null && !raw.conflict && anySystemConfigured() && !connected &&
             connectIntent().resolveActivity(getApplication<Application>().packageManager) != null
+        if (pcOnly) {
+            // This read says nothing about the outlets, but any answer ends the silence.
+            if (raw.pc != null || raw.conflict || raw.errors.isNotEmpty()) quiet = emptyMap()
+            return raw
+        }
         val result = if (raw.hub?.direct == true) raw.copy(hosts = raw.hosts.map {
-            if (it === raw.hub) it.allowRestart(connected, config.bothSystemsConfigured(), inGrace()) else it
+            if (it === raw.hub) it.guarded(connected, config.bothSystemsConfigured(), inGrace()) else it
         }) else raw
-        if (pcOnly) return result
+        quiet = result.quiet(quiet, SystemClock.elapsedRealtime())
+        result.hostRoom()?.takeIf { it != homeRoom }?.let {
+            homeRoom = it
+            preferences.edit { putString("home", it) }
+        }
         energy = result.hub?.takeIf { it.direct }?.plugs.orEmpty().mapNotNull { (room, plug) ->
             val sample = plug.watts?.takeIf { plug.relay == "on" } ?: return@mapNotNull null
             room to (energy[room]?.next(result.checkedAt, sample)
@@ -125,6 +147,7 @@ internal class Panel(application: Application) : AndroidViewModel(application), 
         private set
 
     private var offlineObserved = false
+    private var recovery: String? = null
 
     override fun dismissReview() {
         if (shutdownReview != null) notice = ""
@@ -149,10 +172,12 @@ internal class Panel(application: Application) : AndroidViewModel(application), 
     fun refreshLive() {
         if ((config.isEmpty() && ids.isEmpty()) || busy || waiting || launchDesktop || confirmation != null || backgroundRead?.isActive == true) return
         backgroundRead = viewModelScope.launch {
+            val silent = state.pc == null
             val result = read()
             if (confirmation == null) {
                 publish(result)
-                if (result.pc != null && notice.startsWith("Still unreachable")) notice = ""
+                // An explanation of the silence is old news once a PC answers.
+                if (silent && result.pc != null) notice = ""
             }
         }
     }
@@ -168,6 +193,7 @@ internal class Panel(application: Application) : AndroidViewModel(application), 
         }
         config = values.filterValues { it.url.isNotEmpty() }
         state = Snapshot()
+        quiet = emptyMap()
         dismissReview()
         refresh()
         return true
@@ -181,9 +207,13 @@ internal class Panel(application: Application) : AndroidViewModel(application), 
     private fun publish(result: Snapshot) {
         state = result
         result.idleWatts()?.let { note(Milestone.READING, it) }
-        if (notice == RESTART_OFF && !result.canStart) notice = ""
+        // A recovery hint stays until the room it names has power or a PC answers.
+        if (recovery?.let { result.canTurnOn(it) } == false) {
+            recovery = null
+            notice = ""
+        }
         val review = shutdownReview ?: return
-        if (!review.retain(result, offlineObserved)) {
+        if (!review.retain(result, offlineObserved, result.looksOff(quiet))) {
             dismissReview()
             notice = ""
         } else if (result.pc == null) offlineObserved = true
@@ -204,11 +234,23 @@ internal class Panel(application: Application) : AndroidViewModel(application), 
                     state = Snapshot(seen + listOfNotNull(state.hub), checkedAt = state.checkedAt)
                 }
                 publish(result)
-                if (notice != RESTART_OFF) notice = ""
+                if (recovery == null) notice = ""
             } finally {
                 busy = false
             }
         }
+    }
+
+    override var countdown by mutableStateOf<Int?>(null)
+        private set
+    override var stepDetail by mutableStateOf("")
+        private set
+    override var steps by mutableStateOf<Steps?>(null)
+        private set
+
+    /** Only offered while nothing has been written yet. */
+    override fun cancelCheck() {
+        if (countdown != null) session++
     }
 
     // Two visible activities must not overlap relay commands or reuse a pre-cycle reading.
@@ -240,66 +282,34 @@ internal class Panel(application: Application) : AndroidViewModel(application), 
                     notice = "Confirmation expired. Check the status and try again."
                     return@launch
                 }
-                val target = if (item.action == "disconnect") {
-                    fresh.hub?.takeIf { it.direct && shutdownReview?.eligible(fresh, item.room) == true }
-                } else fresh.verifiedTarget(item.host, item.action, item.room)
-
+                val target = fresh.verifiedTarget(item.host, item.action, item.room)
                 if (target == null || (item.playAfter && !item.validGamingAction())) {
-                    if (item.action == "disconnect") dismissReview()
                     notice = "Status changed. Check your PC."
                     return@launch
                 }
-                if (item.action == "disconnect") dismissReview()
-                if (item.action == "restart") {
-                    val mapping = ids
-                    notice = "Restarting outlet…"
-                    note(Milestone.RESTART)
-                    val executor = PanelRestart(mapping, { session == startSession }, { ids },
-                        ::vpnConnected, { config }, ::inGrace)
-                    val result = executor.run(item.room, fresh, read = { read() }, markBoot = {
-                        notice = "Restoring power…"
-                        note(Milestone.OFF)
-                        markBoot()
-                    }, switch = { fixed, room, on ->
-                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                            outlets.switch(fixed, room, on)
-                        }
-                    }, pause = { delay(it) })
-                    state = result.status
-                    if (!result.completed) {
-                        notice = result.status.restartNotice()
-                        return@launch
-                    }
-                    note(Milestone.ON)
+                dismissReview()
+                if (item.action in cuts) {
+                    if (!cut(item, fresh, startSession)) return@launch
                 } else if (target.direct) {
                     val mapping = ids
-                    notice = if (item.action == "power_on") "Turning on the outlet…" else "Disconnecting outlet…"
-                    if (item.action == "power_on") {
-                        markBoot()
-                        note(Milestone.POWER)
-                    }
-                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                        outlets.switch(mapping, item.room, item.action == "power_on")
-                    }
+                    val name = roomTitle(item.room)
+                    notice = "Turning on $name…"
+                    markBoot()
+                    note(Milestone.POWER)
+                    grid.switch(mapping, item.room, true)
                     delay(1200)
-                    state = read()
-                    if (item.action == "power_on" && !state.confirmedPowerOn(item.room)) {
-                        notice = "Power on unconfirmed. Check the outlet before retrying."
+                    val result = settle(item.room, true, fresh, { read() }) { delay(it) }
+                    state = result.status
+                    if (!result.completed) {
+                        notice = "Could not confirm that $name is on. Check the outlet before retrying."
                         return@launch
                     }
-                    if (item.action == "disconnect") {
-                        if (state.hub?.plugs?.get(item.room)?.relay == "off") {
-                            dismissReview()
-                            notice = ""
-                            note(Milestone.OFF)
-                        } else notice = "Outlet change unconfirmed."
-                        return@launch
-                    }
+                    recovery = null
                     note(Milestone.ON)
                 } else {
                     notice = "Requesting restart…"
                     markBoot()
-                    Station.send(config.getValue(target.role), target, item.action, item.room)
+                    grid.send(config.getValue(target.role), target, item.action, item.room)
                     if (item.action == "switch") note(Milestone.SWITCH)
                 }
                 notice = "Request accepted. Waiting for an update."
@@ -315,14 +325,66 @@ internal class Panel(application: Application) : AndroidViewModel(application), 
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (_: Exception) {
-                notice = "Request unconfirmed. Refresh before trying again."
                 state = read()
-                if (item.action == "restart") notice = state.restartNotice()
+                explain(item.room, "Request unconfirmed. Refresh before trying again.")
             } finally {
+                countdown = null
+                stepDetail = ""
+                steps = null
                 commands.unlock()
                 busy = false
             }
         }
+    }
+
+    /** Waits for lasting silence, then cuts the power. A restart also brings it back. True only after a verified restart. */
+    private suspend fun cut(item: Confirmation, fresh: Snapshot, startSession: Long): Boolean {
+        val room = item.room
+        val name = roomTitle(room)
+        val guard = RelayGuard(ids, { session == startSession }, { ids }, ::vpnConnected, { config }, ::inGrace) { quiet[it] }
+        notice = "Making sure the PC is off…"
+        steps = Steps(item.steps, 0)
+        val checked = guard.verify(room, fresh, { read().also { state = it } }, { delay(it) }) {
+            countdown = ((it + 999) / 1000).toInt()
+        }
+        countdown = null
+        if (!checked.completed) {
+            // The last reading can be older than the reason, such as a VPN that just dropped.
+            val canceled = session != startSession
+            state = if (canceled) checked.status else read()
+            notice = state.stopped(room, canceled)
+            return false
+        }
+        state = checked.status
+        steps = steps?.copy(at = 1)
+        val write: suspend (Map<String, String>, String, Boolean) -> Unit = { ids, target, on -> grid.switch(ids, target, on) }
+        if (item.action == "turn_off") {
+            notice = "Turning off $name…"
+            note(Milestone.CUT)
+            val result = guard.turnOff(room, checked.status, { read().also { state = it } }, write) { delay(it) }
+            state = result.status
+            if (result.completed) note(Milestone.OFF)
+            notice = if (result.completed) "" else "Could not confirm that $name is off. Refresh before trying again."
+            return false
+        }
+        notice = "Restarting $name…"
+        stepDetail = "Power returns in 10 seconds. Leaving now keeps this outlet off."
+        note(Milestone.RESTART)
+        val result = guard.restart(room, checked.status, { read().also { state = it } }, markBoot = {
+            notice = "Turning $name back on…"
+            stepDetail = "Verified off. The PC starts when power returns."
+            steps = steps?.copy(at = 2)
+            note(Milestone.OFF)
+            markBoot()
+        }, write) { delay(it) }
+        state = result.status
+        if (result.completed) note(Milestone.ON) else explain(room, null)
+        return result.completed
+    }
+
+    private fun explain(room: String, fallback: String?) {
+        recovery = room.takeIf { it in rooms && state.canTurnOn(it) }
+        notice = if (recovery == null && fallback != null) fallback else state.unfinished(room)
     }
 
     override var pendingGoal by mutableStateOf<Role?>(null)
@@ -347,9 +409,7 @@ internal class Panel(application: Application) : AndroidViewModel(application), 
         viewModelScope.launch {
             try {
                 // Read optional outlet evidence first. A slow cloud must never age a challenge.
-                val hub = if (mapping.isEmpty()) null else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    runCatching { outlets.read(mapping) }.getOrNull()
-                }
+                val hub = if (mapping.isEmpty()) null else grid.read(emptyMap(), mapping, false).hub
                 if (token != session) {
                     notice = "Shutdown canceled. Check the PC."
                     return@launch
@@ -364,10 +424,10 @@ internal class Panel(application: Application) : AndroidViewModel(application), 
                 }
                 shutdownReview = fresh.shutdownReview(false)
                 notice = "Requesting shutdown…"
-                Station.send(config.getValue(host.role), host, "shutdown", "")
+                grid.send(config.getValue(host.role), host, "shutdown", "")
                 shutdownReview = shutdownReview?.copy(accepted = true, requestedAt = java.time.Instant.now())
                 note(Milestone.SHUTDOWN)
-                notice = "Shutdown accepted. Outlet left on."
+                notice = "Request accepted. The outlet stays on."
                 delay(2500)
                 publish(read())
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -381,6 +441,9 @@ internal class Panel(application: Application) : AndroidViewModel(application), 
         }
     }
 
+    override var watchStarted by mutableLongStateOf(0L)
+        private set
+
     fun watch(goal: Role? = null, play: Boolean = false) {
         if (waiting || config.keys.none { it != Role.PLUGS }) {
             if (!waiting) notice = "Connect a PC to monitor startup."
@@ -392,14 +455,18 @@ internal class Panel(application: Application) : AndroidViewModel(application), 
         waiting = true
         launchDesktop = false
         notice = ""
+        watchStarted = SystemClock.elapsedRealtime()
         monitor = viewModelScope.launch {
             try {
-                val reached = kotlinx.coroutines.withTimeoutOrNull(240_000) {
+                val outcome = kotlinx.coroutines.withTimeoutOrNull(WATCH_LIMIT) {
                     var responded = false
+                    var turn = 0
                     while (true) {
-                        val checkingStream = playRequested
-                        val result = read(probeStream = checkingStream, pcOnly = checkingStream)
-                        state = result
+                        // A slow outlet service must not hold back Desktop once the PC answers.
+                        val full = !playRequested || (state.pc == null && turn++ % 3 == 0)
+                        val result = read(probeStream = playRequested, pcOnly = !full)
+                        state = if (full) result else result.copy(hosts = result.hosts + listOfNotNull(state.hub),
+                            checkedAt = state.checkedAt)
                         val pc = result.pc
                         // Right after a switch the previous system still answers for a moment.
                         if (pc != null && !responded && (goal == null || pc.role == goal)) {
@@ -410,16 +477,20 @@ internal class Panel(application: Application) : AndroidViewModel(application), 
                             notice = ""
                             desktopDeadline = SystemClock.elapsedRealtime() + 15_000
                             launchDesktop = playRequested
-                            return@withTimeoutOrNull true
+                            return@withTimeoutOrNull Watch.REACHED
                         }
+                        // Nothing is starting, so waiting longer cannot help. Offer the restart instead.
+                        if (full && result.looksOff(quiet)) return@withTimeoutOrNull Watch.OFF
                         delay(6000)
                     }
+                    @Suppress("UNREACHABLE_CODE") Watch.OFF
                 }
-                if (reached == null) notice = when {
+                if (outcome != Watch.REACHED) notice = when {
+                    outcome == Watch.OFF -> "No system started and the outlets stayed idle."
                     offerVpn -> "Connect Tailscale and try again."
                     playRequested && state.pc?.role == Role.WINDOWS -> "Windows is online. Check Rubylight."
-                    playRequested -> "Windows is unavailable. Check startup and sign-in."
-                    else -> "Still unreachable. Check Wi-Fi or Tailscale."
+                    state.pc != null -> "${state.pc?.role?.title} is still running."
+                    else -> "No answer in ${WATCH_LIMIT / 60_000} minutes. Check startup, sign-in and the network."
                 }
             } finally {
                 pendingGoal = null
@@ -440,23 +511,4 @@ internal class Panel(application: Application) : AndroidViewModel(application), 
         launchDesktop = false
         return SystemClock.elapsedRealtime() <= desktopDeadline
     }
-}
-
-// Only the confirmed mapping is fixed. Recheck every veto before each relay command.
-internal class PanelRestart(
-    private val confirmed: Map<String, String>,
-    private val current: () -> Boolean,
-    private val mapping: () -> Map<String, String>,
-    private val vpn: () -> Boolean,
-    private val systems: () -> Map<Role, Access>,
-    private val grace: () -> Boolean
-) {
-    suspend fun run(room: String, fresh: Snapshot, read: suspend () -> Snapshot, markBoot: () -> Unit,
-                    switch: suspend (Map<String, String>, String, Boolean) -> Unit,
-                    pause: suspend (Long) -> Unit) = restartOutlet(room, fresh, authorized = {
-        current() && confirmed == mapping() && vpn() && systems().bothSystemsConfigured() && !grace()
-    }, read = read, switch = { on ->
-        if (on) markBoot()
-        switch(confirmed, room, on)
-    }, pause = pause)
 }

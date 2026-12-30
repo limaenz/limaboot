@@ -17,7 +17,7 @@ def require(ok, message):
 suites = {node.get("name").split(".")[-1]: node for node in
           (ET.parse(path).getroot() for path in (build / "test-results/testQaUnitTest").glob("TEST-*.xml"))}
 for name in ("BootLifecycleTest", "RelayBodyTest", "RestartTest", "ConsoleSessionTest", "SessionE2ETest", "PolicyTest", "DockTest", "StationTest", "OutletsTest",
-             "ConsoleTest", "UpdateTest", "UpdateLifecycleTest", "SessionReportTest", "PlacementTest"):
+             "ConsoleTest", "UpdateTest", "UpdateLifecycleTest", "SessionReportTest", "PlacementTest", "PowerTest", "PaletteTest"):
     require(name in suites and int(suites[name].get("tests")) > 0, f"Missing suite: {name}")
 for name, suite in suites.items():
     require(all(int(suite.get(key)) == 0 for key in ("errors", "failures", "skipped")), name)

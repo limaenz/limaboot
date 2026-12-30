@@ -26,12 +26,12 @@ class BootLifecycleTest {
             current = false
         }
 
-        fun snapshot() = Snapshot(listOf(Host(Role.PLUGS, "direct", setOf("power_on", "restart"), false,
+        fun snapshot() = Snapshot(listOf(Host(Role.PLUGS, "direct", setOf("power_on") + cuts, false,
             rooms.associateWith { Plug(if (it == "office" && on) "on" else "off", 1.0, "") }, direct = true)))
 
         fun cycle(duringRest: () -> Unit = {}) = runBlocking {
-            val executor = PanelRestart(original, { current }, { mapping }, { vpn }, { systems }, { grace })
-            executor.run("office", snapshot(), read = {
+            val executor = RelayGuard(original, { current }, { mapping }, { vpn }, { systems }, { grace }, { Quiet(0, QUIET_MILLIS) })
+            executor.restart("office", snapshot(), read = {
                 events += if (on) "read-on" else "read-off"
                 snapshot()
             }, markBoot = {
@@ -100,7 +100,7 @@ class BootLifecycleTest {
                 }
                 cancel()
             }
-            assertEquals(reason, RESTART_OFF, result.status.restartNotice())
+            assertEquals(reason, "Office is off. Turn it on to start the PC.", result.status.unfinished("office"))
             assertEquals(reason, listOf("off", "read-off"), events)
             assertFalse(flow.consume(ticket, 7))
         }

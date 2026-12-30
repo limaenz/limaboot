@@ -24,7 +24,7 @@ class ActivityLifecycleTest {
     }
 
     private fun simulatedRequest() = Confirmation(
-        Host(Role.PLUGS, "fixture", setOf("restart", "power_on"), false,
+        Host(Role.PLUGS, "fixture", setOf("power_on") + cuts, false,
             rooms.associateWith { Plug(if (it == "office") "on" else "off", 1.0, "") }, direct = true),
         "restart", "Fixture", "", "office"
     )

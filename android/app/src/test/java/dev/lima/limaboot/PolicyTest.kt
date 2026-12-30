@@ -53,9 +53,11 @@ class PolicyTest {
                 "living_room" to plug.copy(relay = b)))
             val state = Snapshot(listOf(source))
             assertEquals(a == "off" && b == "off", state.canStart)
-            assertEquals(a == "on" && b == "off", state.confirmedPowerOn("office"))
-            assertEquals(b == "on" && a == "off", state.confirmedPowerOn("living_room"))
-            assertFalse(state.confirmedPowerOn("unknown"))
+            assertEquals(a == "off", state.canTurnOn("office"))
+            assertEquals(b == "off", state.canTurnOn("living_room"))
+            assertFalse(state.canTurnOn("unknown"))
+            assertFalse(state.copy(hosts = listOf(source, windows)).canTurnOn("office"))
+            assertFalse(state.copy(errors = listOf("unavailable")).canTurnOn("office"))
             assertFalse(state.copy(hosts = listOf(source, source)).canStart)
             assertFalse(state.copy(hosts = listOf(source, windows)).canStart)
             assertFalse(state.copy(errors = listOf("unavailable")).canStart)
@@ -63,27 +65,27 @@ class PolicyTest {
         assertFalse(Snapshot(listOf(hub.copy(plugs = mapOf("office" to plug, "other" to plug)))).canStart)
     }
 
-    @Test fun restartNeedsOneRestingOutletAndNeverFollowsFromSilenceAlone() {
-        val direct = hub.copy(actions = setOf("power_on", "restart"))
+    @Test fun onlyAnIdlePoweredOutletCanLosePowerAndTheOtherOneNeverMatters() {
+        val direct = hub.copy(actions = setOf("power_on") + cuts)
         val watts = listOf(null, -1.0, Double.NaN, 0.0, 1.8, 5.0, 5.1, 64.4)
         for (a in listOf("off", "on", "unavailable")) for (b in listOf("off", "on", "unavailable")) for (load in watts) {
-            val source = direct.copy(plugs = mapOf("office" to Plug(a, load, ""), "living_room" to Plug(b, load, "")))
+            val source = direct.copy(plugs = mapOf("office" to Plug(a, load, ""), "living_room" to Plug(b, 64.4, "")))
             val state = Snapshot(listOf(source))
-            val room = when (a to b) {
-                "on" to "off" -> "office"
-                "off" to "on" -> "living_room"
-                else -> null
-            }?.takeIf { load in listOf(0.0, 1.8, 5.0) }
-            assertEquals("$a $b $load", room, state.restartRoom)
-            assertEquals(room != null, state.startRoute() == StartRoute.RESTART)
-            for (id in rooms) assertEquals(id == room, state.verifiedTarget(source, "restart", id) != null)
+            val allowed = a == "on" && load in listOf(0.0, 1.8, 5.0)
+            assertEquals("$a $b $load", allowed, state.cutHold("office") == null)
+            assertNotNull(state.cutHold("living_room"))
+            assertEquals(allowed, state.startRoute("office") == StartRoute.RESTART)
+            for (action in cuts) {
+                assertEquals(allowed, state.verifiedTarget(source, action, "office") != null)
+                assertNull(state.verifiedTarget(source, action, "living_room"))
+            }
             for (veto in listOf(state.copy(errors = listOf("error")), state.copy(hosts = listOf(source, windows)),
                 state.copy(hosts = listOf(source.copy(direct = false))),
-                state.copy(hosts = listOf(source.allowRestart(true, true, true))))) assertNull(veto.restartRoom)
+                state.copy(hosts = listOf(source.guarded(true, true, true))))) assertNotNull(veto.cutHold("office"))
         }
-        assertNull(Snapshot().restartRoom)
+        assertEquals(Hold.CLOUD, Snapshot().cutHold("office"))
         assertTrue(parseHost(Role.PLUGS, JSONObject().put("role", "plugs").put("instance", "p")
-            .put("actions", org.json.JSONArray(listOf("restart"))).put("challenge", "f".repeat(32))
+            .put("actions", org.json.JSONArray(listOf("restart", "turn_off"))).put("challenge", "f".repeat(32))
             .put("plugs", JSONObject(rooms.associateWith { mapOf("relay" to "on", "watts" to 0, "updated" to "") })))
             .actions.isEmpty())
     }
@@ -99,14 +101,14 @@ class PolicyTest {
         }
     }
 
-    @Test fun restartCapabilityRequiresAllPrerequisites() {
-        val direct = hub.copy(actions = setOf("power_on", "restart"))
-        for (vpn in bits) for (pc in bits) for (grace in bits) {
-            val gated = direct.allowRestart(vpn, pc, grace)
-            assertEquals(vpn && pc && grace, gated.restartDeferred)
-            val actions = gated.actions
-            assertEquals(vpn && pc && !grace, "restart" in actions)
-            assertTrue("power_on" in actions)
+    @Test fun cuttingPowerRequiresAllPrerequisites() {
+        val direct = hub.copy(actions = setOf("power_on") + cuts)
+        for (vpn in bits) for (both in bits) for (grace in bits) {
+            val gated = direct.guarded(vpn, both, grace)
+            val hold = when { !vpn -> Hold.VPN; !both -> Hold.SETUP; grace -> Hold.GRACE; else -> null }
+            assertEquals(hold, gated.hold)
+            for (action in cuts) assertEquals(hold == null, action in gated.actions)
+            assertTrue("power_on" in gated.actions)
         }
     }
 
@@ -154,7 +156,7 @@ class PolicyTest {
 
     @Test fun onlyWindowsBoundTransitionsCanQueuePlay() {
         for (host in listOf(hub, windows, windows.copy(role = Role.FEDORA))) {
-            for (action in listOf("power_on", "restart", "disconnect", "switch", "shutdown", "unknown")) {
+            for (action in listOf("power_on", "restart", "turn_off", "switch", "shutdown", "unknown")) {
                 for (room in listOf("", "other", "office", "living_room")) {
                     val request = Confirmation(host, action, "", "", room, 0, true)
                     val allowed = host.role == Role.FEDORA && room == "" && action == "switch" ||

@@ -11,22 +11,23 @@ class StationTest {
     @Test fun aShutdownNeverInfersPowerLossFromConnectivity() {
         val before = Snapshot(listOf(fedora, hub("on")))
         val review = before.shutdownReview(true)!!
-        assertEquals("Office", review.lastRoom)
-        assertTrue(review.guidance(before).contains("still responding"))
-        assertTrue(review.guidance(Snapshot()).contains("Offline does not mean off"))
-        assertTrue(before.shutdownReview(false)!!.guidance(Snapshot()).contains("not confirmed"))
+        assertEquals(Role.FEDORA, review.system)
+        assertTrue(review.retain(before, false, false))
+        val silent = Snapshot(checkedAt = before.checkedAt.plusSeconds(20))
+        assertTrue(review.retain(silent, false, false))
+        assertFalse(silent.looksOff(emptyMap()))
+        assertFalse(review.retain(before, true, false))
         assertNull(Snapshot(listOf(fedora, windows)).shutdownReview(true))
     }
 
-    @Test fun unknownRelaysNeverIdentifyThePlug() {
-        assertNull(Snapshot(listOf(windows)).shutdownReview(true)!!.lastRoom)
-        for (state in listOf("off", "unavailable")) {
-            assertNull(Snapshot(listOf(windows, hub(state))).shutdownReview(true)!!.lastRoom)
-        }
-        val both = hub("on").plugs.mapValues { it.value.copy(relay = "on") }
-        assertNull(Snapshot(listOf(windows.copy(plugs = both))).shutdownReview(true)!!.lastRoom)
-        val living = both + ("office" to both.getValue("office").copy(relay = "off"))
-        assertEquals("Living room", Snapshot(listOf(fedora.copy(plugs = living))).shutdownReview(true)!!.lastRoom)
+    @Test fun onlyALoadedOutletNextToAnAnsweringPcShowsItsRoom() {
+        fun direct(relay: String) = hub(relay).copy(direct = true)
+        assertEquals("office", Snapshot(listOf(windows, direct("on"))).hostRoom())
+        for (state in listOf("off", "unavailable")) assertNull(Snapshot(listOf(windows, direct(state))).hostRoom())
+        assertNull(Snapshot(listOf(direct("on"))).hostRoom())
+        assertNull(Snapshot(listOf(windows, hub("on"))).hostRoom())
+        val both = direct("on").let { it.copy(plugs = it.plugs.mapValues { (_, plug) -> plug.copy(relay = "on", watts = 80.0) }) }
+        assertNull(Snapshot(listOf(windows, both)).hostRoom())
     }
 
     @Test fun energyUsesItsOwnTimestampAndNeverInventsZero() {

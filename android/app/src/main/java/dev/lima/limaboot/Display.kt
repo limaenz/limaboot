@@ -22,7 +22,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-// Record the artwork once per window size. Only controls animate on focus.
+// Record the artwork once per window size. It stays dim, because text and cards sit on top of it.
 @Composable
 internal fun VantaBackdrop() {
     Spacer(Modifier.fillMaxSize().graphicsLayer().drawWithCache {
@@ -39,13 +39,13 @@ internal fun VantaBackdrop() {
             }
         }
         val light = Brush.linearGradient(
-            0f to Color.Transparent, .35f to Color(0xFF353535),
-            .53f to Color(0xFFDBDBDB), .68f to Color(0xFF515151), 1f to Color.Transparent,
+            0f to Color.Transparent, .35f to Color(0xFF26323F),
+            .53f to Color(0xFF9CC4EE), .68f to Color(0xFF3A4C60), 1f to Color.Transparent,
             start = Offset(.56f * w, h), end = Offset(w, .06f * h))
         val stroke = Stroke((w / 1550f).coerceIn(.85f, 2.5f))
         onDrawBehind {
             lines.forEachIndexed { i, path ->
-                drawPath(path, light, alpha = .16f + .78f * (1f - i / 8f), style = stroke)
+                drawPath(path, light, alpha = .06f + .32f * (1f - i / 8f), style = stroke)
             }
         }
     })
@@ -81,30 +81,22 @@ internal fun DisplayFit(close: () -> Unit) {
 }
 
 @Composable
-internal fun DisplayMenu(width: Int, height: Int, pads: Int,
-                         close: () -> Unit, fit: () -> Unit) {
+internal fun DisplayMenu(pads: Int, close: () -> Unit, fit: () -> Unit) {
     androidx.activity.compose.BackHandler(onBack = close)
     val focus = remember { FocusRequester() }
     val view = androidx.compose.ui.platform.LocalView.current
-    Box(Modifier.fillMaxSize().background(Color.Black).padBack(close), contentAlignment = Alignment.Center) {
-        Column(Modifier.widthIn(max = 480.dp).fillMaxWidth().verticalScroll(rememberScrollState())
-            .enterPanel().padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                RoundControl(Symbol.Back, "Back", click = close)
-                Text("Display and controls", fontSize = 22.sp, fontWeight = FontWeight.Medium)
-            }
+    val window = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize
+    Box(Modifier.fillMaxSize().padBack(close)) {
+        Frame(false, { BackTitle("Display and controls", close) }, side = { ActivityReport() }) {
             view.display?.mode?.let {
                 Section("OUTPUT", "${it.physicalWidth} × ${it.physicalHeight} · ${it.refreshRate.roundToInt()} Hz")
             }
-            Section("SAFE AREA", "$width × $height px")
-            val check = Modifier.fillMaxWidth().heightIn(min = 52.dp)
-            androidx.compose.material3.OutlinedButton(fit, check.focusRequester(focus).padSelect(fit)) {
-                Text("Check fit")
-            }
+            Section("WINDOW", "${window.width} × ${window.height} px")
+            PlainButton("Check fit", Modifier.focusRequester(focus), click = fit)
+            Spacer(Modifier.height(8.dp))
             Section("CONTROLLERS", "$pads connected")
             Text("Use the D-pad to move, A to select and B to go back.", color = ash)
             Text("To leave a stream, press Start + Back + LB + RB, then choose Leave.", color = ash)
-            ActivityReport()
         }
     }
     InitialFocus(focus, true)
@@ -125,7 +117,7 @@ internal fun ActivityReport() {
     val clear = { SessionReport.clear(context); events = emptyList<String>() }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         androidx.compose.material3.OutlinedButton(copy, Modifier.padSelect(copy)) { Text("Copy report") }
-        androidx.compose.material3.TextButton(clear, Modifier.padSelect(clear)) { Text("Clear report") }
+        LinkButton("Clear report", click = clear)
     }
     // Controls stay reachable above a long list. The copy keeps chronological order.
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {

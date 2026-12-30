@@ -59,9 +59,9 @@ class SessionE2ETest {
         for (room in rooms) Service(Role.PLUGS).use { plugs ->
             val original = plugs.read()
             val fresh = Snapshot(listOf(plugs.read()))
-            assertEquals(StartRoute.OUTLET, fresh.startRoute())
+            assertEquals(StartRoute.OUTLET, fresh.startRoute(room))
             plugs.execute(requireNotNull(fresh.verifiedTarget(original, "power_on", room)), "power_on", room)
-            assertEquals(StartRoute.WAIT, Snapshot(listOf(plugs.read())).startRoute())
+            assertEquals(StartRoute.WAIT, Snapshot(listOf(plugs.read())).startRoute(room))
             Service(Role.WINDOWS).use { pc ->
                 val ready = Snapshot(listOf(pc.read()))
                 assertTrue(ready.readyForDesktop())
@@ -90,7 +90,7 @@ class SessionE2ETest {
         Service(Role.FEDORA).use { pc ->
             val first = pc.read()
             val fresh = Snapshot(listOf(pc.read()))
-            assertEquals(StartRoute.SWITCH, fresh.startRoute())
+            assertEquals(StartRoute.SWITCH, fresh.startRoute(null))
             pc.execute(requireNotNull(fresh.verifiedTarget(first, "switch", "")), "switch")
         }
         val previous = Service(Role.WINDOWS).use { it.read() }

@@ -3,6 +3,8 @@ package dev.lima.limaboot
 import android.view.KeyEvent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -39,6 +41,16 @@ private fun Modifier.padButton(code: Int, action: () -> Unit): Modifier = compos
         }
         true
     }
+}
+
+/**
+ * The default focus tint is invisible from a couch. A white edge shows where the D-pad is. A [filled] button
+ * gives up a little room for a gap, which keeps the ring apart from its bright fill.
+ */
+internal fun Modifier.focusRing(shape: androidx.compose.ui.graphics.Shape, filled: Boolean = false): Modifier = composed {
+    var focused by remember { mutableStateOf(false) }
+    onFocusChanged { focused = it.isFocused }
+        .then(if (focused) Modifier.border(3.dp, androidx.compose.ui.graphics.Color.White, shape).padding(if (filled) 6.dp else 0.dp) else Modifier)
 }
 
 internal fun Modifier.enterPanel(): Modifier = composed {

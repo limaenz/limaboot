@@ -304,10 +304,11 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaterialTheme(colorScheme = stationColors) {
                 val displayId = currentDock(window.decorView)
+                val tv = displayId != null && gaming.supported
                 val navigation = if (displayId != null) Modifier.padBack {
                     onBackPressedDispatcher.onBackPressed()
                 } else Modifier
-                Surface(color = stationColors.background, modifier = Modifier.fillMaxSize().then(navigation)) {
+                Surface(color = stationColors.background, modifier = Modifier.fillMaxSize().then(navigation)) { TvScale(tv) {
                     val focused = LocalWindowInfo.current.isWindowFocused
                     LaunchedEffect(foreground, settings, console, focused) {
                         if (foreground && focused && !settings && !console) {
@@ -317,7 +318,11 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     }
-                    val tv = displayId != null && gaming.supported
+                    val vpn = vpnState()
+                    LaunchedEffect(vpn) {
+                        // The first value is the one that the opening read already used.
+                        if (vpn != null && foreground && !settings && !console) panel.refreshLive()
+                    }
                     val pads = if (tv) controllerCount() else 0
                     val external = tv && focused
                     val monitor = if (foreground && displayId == null) currentDock(window.decorView, monitor = true) else null
@@ -407,18 +412,21 @@ class MainActivity : ComponentActivity() {
                     if (tv) Immersive(window)
                     if (settings) Connections(panel, close, ::enableUpdates)
                     else if ((dockRequested && panel.confirmation == null) || pendingPlay) {
-                        Preparing(pads, panel.hostName, manual = tv && !canFillDisplay(), stage = when {
-                            panel.busy -> panel.notice.ifBlank { "Verifying request…" }
-                            panel.launchDesktop && !focused -> "Windows is ready. Select this window to continue."
-                            pendingPlay -> "Preparing Nightjar…"
-                            panel.state.pc?.role == Role.WINDOWS -> "Checking Rubylight…"
-                            else -> "Waiting for Windows…"
-                        }) {
+                        val (stage, detail) = when {
+                            panel.busy -> (panel.progress() ?: "Checking the request") to panel.progressDetail()
+                            panel.launchDesktop && !focused -> "Windows is ready" to "Select this window to continue."
+                            pendingPlay -> "Preparing Nightjar" to null
+                            panel.state.pc?.role == Role.WINDOWS -> "Checking Rubylight" to
+                                "${panel.hostName} is on. Desktop opens when streaming is ready."
+                            panel.state.pc != null -> "Restarting into Windows" to waitingFor(panel.watchStarted)
+                            else -> "Starting Windows 11" to waitingFor(panel.watchStarted)
+                        }
+                        Preparing(panel, pads, stage, detail, manual = tv && !canFillDisplay(), tv = tv) {
                             flow.pause()
                             panel.leaveDashboard()
                         }
                     } else if (reconnect != null) {
-                        Preparing(pads, panel.hostName, "Checking Desktop…") { flow.pause() }
+                        Preparing(panel, pads, "Checking Desktop", panel.hostName, tv = tv) { flow.pause() }
                     } else if (console) {
                         BackHandler { moveTaskToBack(true) }
                         SessionControls(pads, tv && gaming.instance != null, gaming.instance != null, needsCleanup,
@@ -428,7 +436,7 @@ class MainActivity : ComponentActivity() {
                                     flow.stopPrompt(true)
                                 } else restorePhone()
                             },
-                            ::restorePhone, message = sessionMessage) {
+                            ::restorePhone, message = sessionMessage, tv = tv) {
                             if (reconnect == null && focused && tv) {
                                 val problem = desktopProblem(panel.hostName)
                                 if (problem == null) {
@@ -474,7 +482,7 @@ class MainActivity : ComponentActivity() {
                             panel.stopSession(instance)
                         } else syncGaming()
                     }
-                }
+                } }
             }
         }
     }
