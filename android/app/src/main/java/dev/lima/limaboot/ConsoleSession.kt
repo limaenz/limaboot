@@ -32,8 +32,8 @@ internal class ConsoleSession {
     val active get() = phase in setOf(Phase.ACTIVE, Phase.RESUMING, Phase.STOPPING)
     val cleanup get() = phase == Phase.CLEANUP
 
-    // DeX resumes the dashboard while the player opens. Only a dashboard that left the screen
-    // since then has come back. A recreated activity left it by definition.
+    // DeX stops and resumes the dashboard while the player opens. Only a dashboard that left the screen
+    // after that has come back. A recreated activity left it by definition.
     private var hidden = true
     val returned get() = active && hidden
 

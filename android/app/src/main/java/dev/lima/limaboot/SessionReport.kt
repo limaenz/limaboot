@@ -12,6 +12,7 @@ import java.util.Locale
 internal enum class Milestone(val label: String) {
     START("Start requested"), READY("Desktop service ready"), REQUESTED("Player requested"),
     FILLED("Player in full screen"), WINDOWED("Player left in a window"),
+    ORDERED("limaboot placed behind player"), BURIED("DeX home left behind player"),
     RETURNED("Back in limaboot"), RESUME("Resume requested"), END("Session ended"),
     SHUTDOWN("Shutdown accepted"), UNKNOWN("Shutdown unconfirmed"),
     SWITCH("Switch accepted"), RESTART("Outlet restart confirmed"), OFF("Outlets verified off"),

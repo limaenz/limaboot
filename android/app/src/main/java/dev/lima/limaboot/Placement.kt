@@ -11,28 +11,41 @@ private val access = listOf(Manifest.permission.DUMP, Manifest.permission.PACKAG
 internal fun Context.canFillDisplay() =
     access.all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
 
-internal data class PlayerWindow(val task: Int, val fullscreen: Boolean)
+/** [buried] means the DeX home screen sits between the player and limaboot, so leaving the game would show it. */
+internal data class PlayerWindow(val task: Int, val fullscreen: Boolean, val buried: Boolean = false)
 
-private val taskLine = Regex("""\* Task\{\S+ #(\d+) type=standard A=\d+:${Regex.escape(NIGHTJAR_PACKAGE)} .*? mode=(\S+)""")
+private val taskLine = Regex("""\* Task\{\S+ #(\d+) type=(home|standard)(?: A=\d+:(\S+))?.*? mode=(\S+)""")
 private val playerLine = Regex(""" ${Regex.escape(NIGHTJAR_PACKAGE)}/com\.limelight\.Game t(\d+)""")
 
+// The -p option of this command would wait for the player to answer, which takes seconds while it connects.
+private val readTasks = listOf("activity", "activities")
+
 /** Only the player on the given external display. Its library and every other app are ignored. */
-internal fun playerWindow(dump: String, display: Int): PlayerWindow? {
+internal fun playerWindow(dump: String, display: Int, own: Int): PlayerWindow? {
     if (display <= 0) return null
-    var here = false
-    val modes = mutableMapOf<String, String>()
-    for (line in dump.lineSequence()) {
-        if (line.startsWith("Display #")) here = line.startsWith("Display #$display ")
-        if (!here) continue
-        taskLine.find(line)?.let { modes[it.groupValues[1]] = it.groupValues[2] }
-        val task = playerLine.find(line)?.groupValues?.get(1) ?: continue
-        return PlayerWindow(task.toInt(), (modes[task] ?: continue) == "fullscreen")
+    val modes = mutableMapOf<Int, String>()
+    var player: Int? = null
+    var home = -1
+    var dashboard = -1
+    val section = dump.lineSequence().dropWhile { !it.startsWith("Display #$display ") }.drop(1)
+        .takeWhile { !it.startsWith("Display #") }
+    // Tasks are listed from front to back.
+    section.forEachIndexed { index, line ->
+        taskLine.find(line)?.destructured?.let { (id, type, app, mode) ->
+            if (type == "home" && home < 0) home = index
+            if (id.toInt() == own && dashboard < 0) dashboard = index
+            if (app == NIGHTJAR_PACKAGE) modes.putIfAbsent(id.toInt(), mode)
+        }
+        if (player == null) player = playerLine.find(line)?.groupValues?.get(1)?.toInt()
     }
-    return null
+    val task = player ?: return null
+    return PlayerWindow(task, (modes[task] ?: return null) == "fullscreen", home in 0 until dashboard)
 }
 
-private fun leaveDesk(task: Int) =
-    listOf("activity", "service", "SystemUIService", "WMShell", "desktopmode", "moveTaskOutOfDesk", task.toString())
+private fun desktop(command: String, task: Int) =
+    listOf("activity", "service", "SystemUIService", "WMShell", "desktopmode", command, task.toString())
+
+private fun leaveDesk(task: Int) = desktop("moveTaskOutOfDesk", task)
 
 /** limaboot opens in full screen by itself, unless another open window makes DeX give it the same mode. */
 internal suspend fun fillOwnDisplay(task: Int, windowed: () -> Boolean, shell: (List<String>) -> String,
@@ -44,19 +57,49 @@ internal suspend fun fillOwnDisplay(task: Int, windowed: () -> Boolean, shell: (
     }
 }
 
-/** Waits for the player, moves its window once per check and stops as soon as it fills the display. */
-internal suspend fun fillDisplay(display: Int, shell: (List<String>) -> String, pause: suspend (Long) -> Unit): Boolean {
+/** Waits for the player and moves it out of its window. Returns it once it fills the display. */
+internal suspend fun fillDisplay(display: Int, own: Int, shell: (List<String>) -> String,
+                                 pause: suspend (Long) -> Unit): PlayerWindow? {
     var moves = 0
-    repeat(80) {
-        pause(400)
-        val player = playerWindow(shell(listOf("activity", "-p", NIGHTJAR_PACKAGE, "activities")), display)
-            ?: return@repeat
-        if (player.fullscreen) return true
-        // A window that is still opening can ignore the first request.
-        if (moves++ == 5) return false
+    var wait = 0
+    repeat(100) {
+        pause(300)
+        val player = playerWindow(shell(readTasks), display, own) ?: return@repeat
+        if (player.fullscreen) return player
+        // A repeated request puts the DeX home screen in front of limaboot, so allow each one time to work.
+        if (wait-- > 0) return@repeat
+        if (moves++ == 3) return null
         shell(leaveDesk(player.task))
+        wait = 8
+    }
+    return null
+}
+
+/** The home screen can also come forward shortly after the player fills the display. */
+internal suspend fun buriesReturn(display: Int, own: Int, shell: (List<String>) -> String,
+                                  pause: suspend (Long) -> Unit): Boolean {
+    repeat(6) {
+        val player = playerWindow(shell(readTasks), display, own)
+        if (player?.fullscreen != true) return false
+        if (player.buried) return true
+        pause(800)
     }
     return false
+}
+
+/**
+ * Puts limaboot right behind the player. The caller makes limaboot see-through first. Covering the player,
+ * even for a moment, would stop it and end the stream.
+ */
+internal suspend fun uncoverReturn(display: Int, own: Int, player: Int, shell: (List<String>) -> String,
+                                   pause: suspend (Long) -> Unit): Boolean {
+    try {
+        shell(desktop("moveTaskToFront", own))
+    } finally {
+        shell(desktop("moveTaskToFront", player))
+    }
+    pause(600)
+    return playerWindow(shell(readTasks), display, own)?.let { it.fullscreen && !it.buried } == true
 }
 
 internal fun dumpsys(arguments: List<String>): String =

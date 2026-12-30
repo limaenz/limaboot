@@ -16,13 +16,16 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     private val panel by viewModels<Panel>()
@@ -85,7 +88,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
-        flow.hide()
+        if (placing?.isActive != true) flow.hide()
         // A visible but unfocused DeX window may keep checking. A hidden task cannot.
         if (flow.cancelOnStop) {
             flow.pause()
@@ -223,9 +226,35 @@ class MainActivity : ComponentActivity() {
         placing?.cancel()
         if (!canFillDisplay()) return
         placing = lifecycleScope.launch(Dispatchers.IO) {
-            val filled = runCatching { fillDisplay(display, ::dumpsys) { delay(it) } }
-                .onFailure { if (it is CancellationException) throw it }.getOrDefault(false)
-            SessionReport.record(applicationContext, if (filled) Milestone.FILLED else Milestone.WINDOWED)
+            val player = runCatching { fillDisplay(display, taskId, ::dumpsys) { delay(it) } }
+                .onFailure { if (it is CancellationException) throw it }.getOrNull()
+            SessionReport.record(applicationContext, if (player != null) Milestone.FILLED else Milestone.WINDOWED)
+            if (player != null && runCatching { buriesReturn(display, taskId, ::dumpsys) { delay(it) } }
+                    .onFailure { if (it is CancellationException) throw it }.getOrDefault(false)) keepReturn(display, player.task)
+            withContext(Dispatchers.Main) {
+                if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) flow.hide()
+            }
+        }
+    }
+
+    // Leaving the game must show limaboot, not the DeX home screen.
+    private suspend fun keepReturn(display: Int, player: Int) {
+        if (android.os.Build.VERSION.SDK_INT < 30) return
+        // Finish even if this activity closes, or limaboot could stay in front and invisible.
+        withContext(NonCancellable) {
+            val ordered = try {
+                withContext(Dispatchers.Main) {
+                    setTranslucent(true)
+                    window.decorView.alpha = 0f
+                }
+                runCatching { uncoverReturn(display, taskId, player, ::dumpsys) { delay(it) } }.getOrDefault(false)
+            } finally {
+                withContext(Dispatchers.Main) {
+                    window.decorView.alpha = 1f
+                    setTranslucent(false)
+                }
+            }
+            SessionReport.record(applicationContext, if (ordered) Milestone.ORDERED else Milestone.BURIED)
         }
     }
 

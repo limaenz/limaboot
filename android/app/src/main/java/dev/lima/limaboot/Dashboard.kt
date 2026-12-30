@@ -228,7 +228,9 @@ private fun Status(panel: DashboardPort, dex: Boolean, spacious: Boolean, settin
         }
         if (dex) DependencyStatus()
         if (panel.notice.isNotBlank()) Text(panel.notice, color = ash)
-        state.errors.forEach { Text(it, color = ash) }
+        // A system that is starting or shutting down answers without its service for a while.
+        val changing = panel.waiting || review?.accepted == true
+        state.errors.filterNot { changing && it.endsWith(NO_SERVICE) }.forEach { Text(it, color = ash) }
         if (panel.waiting) {
             PlainButton("Stop waiting", click = panel::stopWatching)
             return@Column
