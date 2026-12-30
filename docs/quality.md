@@ -79,6 +79,18 @@ No power command, switch or player launch was sent. The live activity report, th
 
 Kotlin 2.5.0, coroutines 1.11.0 and ZXing 3.6.0 are in use. OkHttp 5 requires compileSdk 37, and Compose BOM 2026.12.00 requires Android Gradle plugin 9.1. Both wait for a separate toolchain migration.
 
+### 0.22.3
+
+A test player with Nightjar's activity declarations stood in for the real one on a 1920 × 1080 DeX desktop on the S25 FE, created as a virtual display. A diagnostic copy of limaboot targeted it. There was no TV, no Windows stream and no power command.
+
+- **Lost connection:** the player closed and opened again in a new task, as Nightjar does. limaboot filled the display with it about 0.8 seconds later in 4 of 4 trials, and again when the connection dropped 2 seconds after opening. Without limaboot running, the new player stayed in a window.
+- **Process ended during play:** limaboot restarted when the player closed, filled the display with the new player and was in front after leaving, once.
+- **Resume Desktop with the D-pad:** the player opened in full screen and leaving it returned to limaboot, once.
+- **Display removed during play:** the player stopped and both windows moved behind the app that was open on the phone. Nothing opened over it, once.
+- **Phone mode:** Sleep started at 23:00 and paused limaboot, Nightjar and Tailscale, which can end a running stream.
+
+The host gate passed 87 JVM tests, the Python agent and placement suites and the PowerShell checks. Lint reported 11 advisories and no errors. The unsigned release measured 1,425,499 bytes. The 22 instrumented tests passed on the S25 FE in 27 seconds. A stream with Nightjar itself is still unverified.
+
 ### 0.22.2
 
 The host gate passed 85 JVM tests, the Python agent and placement suites and the PowerShell checks. Lint reported 11 advisories and no errors. The unsigned release measured 1,425,495 bytes. The 22 instrumented tests passed on the S25 FE in 28.6 seconds.
@@ -158,7 +170,7 @@ Use the reviewed build after device QA. Record the build, date, room, display mo
 | Record when Windows responds and when Rubylight becomes ready. | Windows 52 seconds after power on, once. From Fedora on 0.22.1: Windows 64 seconds after the switch, Rubylight 20 seconds later |
 | Check whether Windows signed in automatically. | Pending · yes or no |
 | Start gaming on DeX and play for 15 minutes. Check fullscreen edges, audio, input and stalls. | Full screen on 0.22.1, about 4 seconds after opening. A 15-minute session is pending |
-| Exit the player to limaboot without shutting down. | Failed on 0.22.1 · DeX home screen instead of limaboot. Repeat on 0.22.2 |
+| Exit the player to limaboot without shutting down. | Failed on 0.22.1 · DeX home screen instead of limaboot. Repeat on 0.22.3 |
 | Resume the same desktop with the controller. | Pending · time and focus |
 | Return and confirm Stop gaming. Verify normal OS shutdown with the outlet still on. | Done by 18:13 · 0.0 W, outlet on |
 | Physically verify shutdown again. Repeat the same timed watt readings. | Pending · times and watts |

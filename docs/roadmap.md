@@ -2,14 +2,21 @@
 
 Baseline [0.17.0](https://github.com/limaenz/limaboot/tree/b07dc5559b72b26a07fafdcf50f0acf237579ee0). The initial review below describes the baseline. The delivery order includes outstanding field work. The [runtime architecture](architecture.md) and [field record](quality.md) describe the current build.
 
-## 0.22.2
+## 0.22.3
+
+- A player that opens again after a lost connection fills the display again.
+- limaboot says when a phone mode, such as Sleep, is holding Nightjar.
+- The activity report tells whether the player opened, stayed in a window or opened again. It notes the first Fedora response after a switch.
+- "Player in full screen" is no longer recorded for a player that is closing.
+
+The next stream on the TV should confirm the return and a reconnection with Nightjar itself.
+
+## Delivered in 0.22.2
 
 - Leaving the game returns to limaboot instead of the DeX home screen.
 - The player fills the display sooner, because the check no longer waits for it to answer.
 - "Integration unavailable" no longer appears while a system is starting or shutting down.
 - "Back in limaboot" is recorded only after the player has opened. The 0.22.1 correction was not enough.
-
-The next stream on the TV should confirm the return.
 
 ## Delivered in 0.22.1
 

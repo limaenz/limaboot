@@ -166,12 +166,13 @@ class DashboardTest {
 
     @Test fun checkClientWithoutLaunchingIt() {
         val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
-        assertFalse(context.desktopAvailable(""))
+        assertNotNull(context.desktopProblem(""))
         val installed = context.installedClient()
         if (installed != null) {
             assertTrue(installed.trusted())
-            assertTrue(context.desktopAvailable("test"))
-        } else assertFalse(context.desktopAvailable("test"))
+            // A phone mode may have paused the client. Its signature and shortcut must still pass.
+            assertNotEquals(context.desktopProblem(""), context.desktopProblem("test"))
+        } else assertNotNull(context.desktopProblem("test"))
     }
 
     @Test fun phoneRotationKeepsPowerActionsWithoutGaming() {

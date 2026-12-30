@@ -11,12 +11,12 @@ import java.util.Locale
 // Fixed labels and outlet watts only. No free-form strings from the network, device or user.
 internal enum class Milestone(val label: String) {
     START("Start requested"), READY("Desktop service ready"), REQUESTED("Player requested"),
-    FILLED("Player in full screen"), WINDOWED("Player left in a window"),
+    FILLED("Player in full screen"), WINDOWED("Player left in a window"), MISSED("Player did not open"), REOPENED("Player reopened in full screen"),
     ORDERED("limaboot placed behind player"), BURIED("DeX home left behind player"),
     RETURNED("Back in limaboot"), RESUME("Resume requested"), END("Session ended"),
     SHUTDOWN("Shutdown accepted"), UNKNOWN("Shutdown unconfirmed"),
     SWITCH("Switch accepted"), RESTART("Outlet restart confirmed"), OFF("Outlets verified off"),
-    POWER("Power on requested"), ON("Power on verified"), WINDOWS("Windows responded"),
+    POWER("Power on requested"), ON("Power on verified"), WINDOWS("Windows responded"), FEDORA("Fedora responded"),
     READING("Outlet reading with no PC")
 }
 

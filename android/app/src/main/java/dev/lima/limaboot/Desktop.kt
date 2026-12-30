@@ -1,6 +1,7 @@
 package dev.lima.limaboot
 
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 
 internal fun Snapshot.canResumeDesktop(instance: String?) =
     !instance.isNullOrBlank() && readyForDesktop() && pc?.instance == instance
@@ -16,9 +17,13 @@ internal fun desktopIntent(host: String): Intent {
     }
 }
 
+// A null result means that Desktop can open. A phone mode, such as Sleep, suspends apps it does not allow.
 @Suppress("DEPRECATION")
-internal fun android.content.Context.desktopAvailable(host: String): Boolean = runCatching {
-    if (installedClient()?.trusted() != true) return false
+internal fun android.content.Context.desktopProblem(host: String): String? = runCatching {
+    check(installedClient()?.trusted() == true)
     val activity = packageManager.getActivityInfo(requireNotNull(desktopIntent(host).component), 0)
-    activity.enabled && activity.applicationInfo.enabled && activity.exported && activity.permission == null
-}.getOrDefault(false)
+    check(activity.enabled && activity.applicationInfo.enabled && activity.exported && activity.permission == null)
+    if (suspended(activity.applicationInfo.flags)) "A phone mode paused Nightjar. Allow it in Modes and Routines." else null
+}.getOrDefault("Check the official Nightjar installation.")
+
+internal fun suspended(flags: Int) = flags and ApplicationInfo.FLAG_SUSPENDED != 0

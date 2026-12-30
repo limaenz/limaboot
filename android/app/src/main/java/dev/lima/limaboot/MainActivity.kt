@@ -68,7 +68,14 @@ class MainActivity : ComponentActivity() {
         foreground = true
         if (holdingBoot()) return
         syncGaming()
-        if (flow.returned) SessionReport.record(this, Milestone.RETURNED)
+        if (flow.returned) {
+            SessionReport.record(this, Milestone.RETURNED)
+            // A window recreated during the game has no display until it is attached.
+            window.decorView.post {
+                if (foreground && placing?.isActive != true)
+                    window.decorView.dockDisplay()?.let { followPlayer(it, launched = false) }
+            }
+        }
         if (!settings && !console && !gaming.pending && !pendingPlay) panel.refresh()
         if (!gaming.pending && !Installer.running) {
             if (requestingAccess && packageManager.canRequestPackageInstalls()) enableUpdates()
@@ -136,9 +143,9 @@ class MainActivity : ComponentActivity() {
             flow.updating()
             return
         }
-        if (!desktopAvailable(panel.hostName)) {
+        desktopProblem(panel.hostName)?.let {
             flow.pause()
-            panel.notice = "Check the official Nightjar installation."
+            panel.notice = it
             return
         }
         panel.leaveDashboard()
@@ -180,7 +187,7 @@ class MainActivity : ComponentActivity() {
 
     private fun launchClient(ticket: Attempt) {
         val screen = window.decorView.display
-        val launched = validDock() && screen != null && desktopAvailable(panel.hostName) &&
+        val launched = validDock() && screen != null && desktopProblem(panel.hostName) == null &&
             flow.consume(ticket, screen.displayId) && runCatching {
                 sessionMessage = ""
                 startActivity(desktopIntent(panel.hostName), displayOptions(screen))
@@ -188,7 +195,7 @@ class MainActivity : ComponentActivity() {
         if (launched) {
             flow.sync(true, true)
             SessionReport.record(this, Milestone.REQUESTED)
-            fillWithPlayer(ticket.display)
+            followPlayer(ticket.display, launched = true)
         } else {
             if (!ticket.resume) gaming.stop()
             syncGaming()
@@ -221,21 +228,40 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    // Resuming does not cancel this. DeX resumes the dashboard while the player opens in front of it.
-    private fun fillWithPlayer(display: Int) {
+    /**
+     * Resuming does not cancel this. DeX resumes the dashboard while the player opens in front of it.
+     * After a lost connection Nightjar closes the player and opens another one, again in a small window.
+     */
+    private fun followPlayer(display: Int, launched: Boolean) {
         placing?.cancel()
         if (!canFillDisplay()) return
         placing = lifecycleScope.launch(Dispatchers.IO) {
-            val player = runCatching { fillDisplay(display, taskId, ::dumpsys) { delay(it) } }
-                .onFailure { if (it is CancellationException) throw it }.getOrNull()
-            SessionReport.record(applicationContext, if (player != null) Milestone.FILLED else Milestone.WINDOWED)
-            if (player != null && runCatching { buriesReturn(display, taskId, ::dumpsys) { delay(it) } }
-                    .onFailure { if (it is CancellationException) throw it }.getOrDefault(false)) keepReturn(display, player.task)
+            var reads = if (launched) LAUNCH_READS else RETURN_READS
+            var opened = false
+            var player: PlayerWindow?
+            do {
+                player = checked { fillDisplay(display, taskId, reads, ::dumpsys) { delay(it) } }
+                val event = when {
+                    player == null -> Milestone.MISSED.takeIf { launched && !opened }
+                    player.fullscreen -> if (launched && !opened) Milestone.FILLED else Milestone.REOPENED
+                    else -> Milestone.WINDOWED
+                }
+                if (event != null) SessionReport.record(applicationContext, event)
+                if (player?.fullscreen != true) break
+                opened = true
+                reads = RETURN_READS
+                val settled = checked { settle(display, taskId, ::dumpsys) { delay(it) } }
+                if (settled == Settled.BURIED) keepReturn(display, player.task)
+            } while (settled == Settled.CHANGED)
             withContext(Dispatchers.Main) {
                 if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) flow.hide()
+                else if (opened && player == null && inGame) SessionReport.record(applicationContext, Milestone.RETURNED)
             }
         }
     }
+
+    private suspend fun <T> checked(block: suspend () -> T): T? =
+        runCatching { block() }.onFailure { if (it is CancellationException) throw it }.getOrNull()
 
     // Leaving the game must show limaboot, not the DeX home screen.
     private suspend fun keepReturn(display: Int, player: Int) {
@@ -404,10 +430,11 @@ class MainActivity : ComponentActivity() {
                             },
                             ::restorePhone, message = sessionMessage) {
                             if (reconnect == null && focused && tv) {
-                                if (desktopAvailable(panel.hostName)) {
+                                val problem = desktopProblem(panel.hostName)
+                                if (problem == null) {
                                     flow.begin(displayId, resume = true)
                                     SessionReport.record(this@MainActivity, Milestone.RESUME)
-                                } else sessionMessage = "Check the official Nightjar installation."
+                                } else sessionMessage = problem
                             }
                         }
                     } else Dashboard(panel, tv, pads, {
@@ -416,9 +443,10 @@ class MainActivity : ComponentActivity() {
                     }) { request ->
                         if (eligible && window.decorView.dockDisplay() == displayId && hasWindowFocus()) {
                             if (panel.busy || panel.waiting || flow.phase != Phase.IDLE || panel.confirmation != null) return@Dashboard
+                            val problem = desktopProblem(panel.hostName)
                             if (!gaming.allowed) requestSilenceAccess()
                             else if (Installer.committed) panel.notice = "Finish the Nightjar update first."
-                            else if (!desktopAvailable(panel.hostName)) panel.notice = "Check the official Nightjar installation."
+                            else if (problem != null) panel.notice = problem
                             else if (flow.begin(displayId) != null) {
                                 if (Installer.running) Installer.pause()
                                 SessionReport.record(this@MainActivity, Milestone.START)
