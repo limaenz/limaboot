@@ -26,15 +26,15 @@ class DockTest {
     @Test fun startRoutesNeverInferPowerFromOfflineStatus() {
         val hub = Host(Role.PLUGS, "plug", setOf("power_on"), false,
             rooms.associateWith { Plug("off", null, "") }, direct = true)
-        assertEquals(StartRoute.OUTLET, Snapshot(listOf(hub)).startRoute())
-        assertEquals(StartRoute.DESKTOP, Snapshot(listOf(windows)).startRoute())
-        assertEquals(StartRoute.SWITCH, Snapshot(listOf(fedora.copy(actions = setOf("switch")))).startRoute())
-        assertEquals(StartRoute.BLOCKED, Snapshot(listOf(fedora)).startRoute())
-        assertEquals(StartRoute.BLOCKED, Snapshot(listOf(windows, fedora)).startRoute())
-        assertEquals(StartRoute.BLOCKED, Snapshot(listOf(hub), listOf("error")).startRoute())
-        assertEquals(StartRoute.WAIT, Snapshot().startRoute())
+        assertEquals(StartRoute.OUTLET, Snapshot(listOf(hub)).startRoute("office"))
+        assertEquals(StartRoute.DESKTOP, Snapshot(listOf(windows)).startRoute("office"))
+        assertEquals(StartRoute.SWITCH, Snapshot(listOf(fedora.copy(actions = setOf("switch")))).startRoute("office"))
+        assertEquals(StartRoute.BLOCKED, Snapshot(listOf(fedora)).startRoute("office"))
+        assertEquals(StartRoute.BLOCKED, Snapshot(listOf(windows, fedora)).startRoute("office"))
+        assertEquals(StartRoute.BLOCKED, Snapshot(listOf(hub), listOf("error")).startRoute("office"))
+        assertEquals(StartRoute.WAIT, Snapshot().startRoute("office"))
         assertEquals(StartRoute.WAIT, Snapshot(listOf(hub.copy(
-            plugs = hub.plugs + ("office" to Plug("on", 0.0, ""))))).startRoute())
+            plugs = hub.plugs + ("office" to Plug("on", 0.0, ""))))).startRoute("office"))
     }
 
     @Test fun stopRequiresSameVerifiedWindowsInstance() {

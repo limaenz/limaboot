@@ -8,12 +8,13 @@ import org.junit.Test
 class RestartTest {
     @Test fun recoveryRequiresVerifiedOffState() {
         val outlet = Outlet("office")
-        assertNotEquals(RESTART_OFF, outlet.status().restartNotice())
+        val recovery = "Office is off. Turn it on to start the PC."
+        assertNotEquals(recovery, outlet.status().unfinished("office"))
         outlet.on = false
-        assertEquals(RESTART_OFF, outlet.status().restartNotice())
+        assertEquals(recovery, outlet.status().unfinished("office"))
         outlet.pc = true
-        assertNotEquals(RESTART_OFF, outlet.status().restartNotice())
-        assertNotEquals(RESTART_OFF, Snapshot().restartNotice())
+        assertNotEquals(recovery, outlet.status().unfinished("office"))
+        assertNotEquals(recovery, Snapshot().unfinished("office"))
     }
 
     private class Outlet(val room: String) {
@@ -27,7 +28,7 @@ class RestartTest {
         fun status(): Snapshot {
             log += "read"
             val shown = if (staleReads-- > 0) !on else on
-            val hub = Host(Role.PLUGS, "direct", setOf("power_on", "restart"), false,
+            val hub = Host(Role.PLUGS, "direct", setOf("power_on") + cuts, false,
                 rooms.associateWith { Plug(if (it == room && shown) "on" else "off", 0.0, "") }, direct = true)
             val host = Host(Role.WINDOWS, "w", emptySet(), true, emptyMap())
             return Snapshot(listOfNotNull(hub, host.takeIf { pc }))
@@ -47,10 +48,10 @@ class RestartTest {
 
     @Test fun nextDayStartReturnsPowerToTheSameRoom() {
         for (room in rooms) with(Outlet(room)) {
-            assertEquals(StartRoute.RESTART, status().startRoute())
+            assertEquals(StartRoute.RESTART, status().startRoute(room))
             val result = run()
             assertTrue(result.completed)
-            assertTrue(result.status.confirmedPowerOn(room))
+            assertTrue(result.status.hub!!.plugs.getValue(room).relay == "on")
             assertEquals(listOf("off", "on"), writes)
             assertEquals(OUTLET_REST, paused.first())
         }
@@ -85,7 +86,7 @@ class RestartTest {
             val result = run()
             assertFalse(result.completed)
             assertEquals(listOf("off", "on"), writes)
-            assertEquals(StartRoute.OUTLET, result.status.startRoute())
+            assertEquals(StartRoute.OUTLET, result.status.startRoute(room))
         }
     }
 
@@ -105,7 +106,7 @@ class RestartTest {
         for (room in rooms) with(Outlet(room)) {
             assertFalse(run { writes.isEmpty() }.completed)
             assertEquals(listOf("off"), writes)
-            assertEquals(StartRoute.OUTLET, status().startRoute())
+            assertEquals(StartRoute.OUTLET, status().startRoute(room))
         }
     }
 

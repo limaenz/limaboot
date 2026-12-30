@@ -11,22 +11,39 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.unit.dp
 
-val ash = Color(0xFFB0B0B0)
-val steel = Color(0xFF8D8D8D)
-val hairline = Color.White.copy(alpha = .13f)
-private val selection = Color(0xFF1A1A1A)
+// The page stays black, which costs an OLED nothing. PaletteTest holds every pair below to its contrast.
+val card = Color(0xFF12161B)
+val raised = Color(0xFF1C222A)
+val ash = Color(0xFFC3CAD3)
+val steel = Color(0xFF8792A0)
+val hairline = Color(0xFF2E3640)
+
+/** What limaboot does: the main action, progress and the selected room. */
+val sky = Color(0xFF8CC2FF)
+val mint = Color(0xFF6FE0A6)
+val amber = Color(0xFFFFC65C)
+val coral = Color(0xFFFF9D91)
+
+/** One meaning per color. Each also has its own shape and words, so color is never the only signal. */
+internal enum class Tone(val ink: Color, val symbol: Symbol, val label: String) {
+    ON(mint, Symbol.Check, "On"),
+    READY(sky, Symbol.Power, "Ready to start"),
+    WORKING(sky, Symbol.Refresh, "Working"),
+    ATTENTION(amber, Symbol.Alert, "Needs attention"),
+}
+
 val stationColors = darkColorScheme(
-    primary = Color.White, onPrimary = Color.Black,
-    primaryContainer = selection, onPrimaryContainer = Color.White,
-    secondary = ash, onSecondary = Color.Black, secondaryContainer = selection,
-    onSecondaryContainer = Color.White, tertiary = Color.White, onTertiary = Color.Black,
+    primary = sky, onPrimary = Color.Black,
+    primaryContainer = raised, onPrimaryContainer = Color.White,
+    secondary = ash, onSecondary = Color.Black, secondaryContainer = raised,
+    onSecondaryContainer = Color.White, tertiary = mint, onTertiary = Color.Black,
     background = Color.Black, onBackground = Color.White, surface = Color.Black,
-    onSurface = Color.White, surfaceVariant = selection, onSurfaceVariant = ash,
+    onSurface = Color.White, surfaceVariant = raised, onSurfaceVariant = ash,
     outline = steel, outlineVariant = hairline, surfaceTint = Color.Transparent,
-    surfaceContainerHigh = selection, error = Color.White, onError = Color.Black
+    surfaceContainerHigh = raised, error = coral, onError = Color.Black
 )
 
-enum class Symbol { Logo, Settings, Back, External, Pad, Plug, Plus, Down, Monitor, Power, Refresh, Expand }
+enum class Symbol { Logo, Settings, Back, External, Pad, Plug, Plus, Down, Monitor, Power, Refresh, Expand, Check, Alert, Lock }
 
 @Composable
 fun Glyph(symbol: Symbol, sizeDp: Int = 24, ink: Color = Color.White) {
@@ -88,6 +105,16 @@ fun Glyph(symbol: Symbol, sizeDp: Int = 24, ink: Color = Color.White) {
                 Symbol.Power -> {
                     line(12f,2f,12f,11f)
                     drawArc(ink,-54f,288f,false,Offset(3f,3f),androidx.compose.ui.geometry.Size(18f,18f),style=stroke)
+                }
+                Symbol.Check -> { line(5f,12.5f,10f,17.5f); line(10f,17.5f,19.5f,7f) }
+                Symbol.Alert -> {
+                    path { moveTo(12f,3.5f); lineTo(22f,20.5f); lineTo(2f,20.5f); close() }
+                    line(12f,10f,12f,14.5f); drawCircle(ink, 1.1f, Offset(12f,17.6f))
+                }
+                Symbol.Lock -> {
+                    drawRoundRect(ink, Offset(5f,11f), androidx.compose.ui.geometry.Size(14f,10f),
+                        androidx.compose.ui.geometry.CornerRadius(2f), style = stroke)
+                    path { moveTo(8f,11f); lineTo(8f,7.5f); cubicTo(8f,2.2f,16f,2.2f,16f,7.5f); lineTo(16f,11f) }
                 }
                 Symbol.Expand -> {
                     for (x in listOf(4f, 20f)) for (y in listOf(4f, 20f)) {

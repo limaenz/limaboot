@@ -9,7 +9,6 @@ class OutletsTest {
     private val time = Instant.parse("2026-12-29T05:00:00Z")
     private fun device() = JSONObject("""{"category":"cz","online":true,"status":[
         {"code":"switch_1","value":true},{"code":"cur_power","value":1051},{"code":"add_ele","value":32}]}""")
-    private val review = ShutdownReview(Role.WINDOWS, "Office", true, time, loaded = true)
     private val hub = Host(Role.PLUGS, "direct", setOf("power_on"), false, mapOf(
         "office" to Plug("on", 2.0, "", cloud = true),
         "living_room" to Plug("off", 0.0, "", cloud = true)), direct = true)
@@ -38,20 +37,17 @@ class OutletsTest {
         assertFalse(validRooms(mapOf("office" to "outlet1")))
     }
 
-    @Test fun disconnectNeedsReviewAndIndependentConfirmation() {
-        val snapshot = Snapshot(listOf(hub), checkedAt = time.plusSeconds(45))
-        assertTrue(review.eligible(snapshot, "office"))
-        assertFalse(review.copy(loaded = false).eligible(snapshot, "office"))
-        assertFalse(review.eligible(snapshot.copy(checkedAt = time.plusSeconds(29)), "office"))
-        assertFalse(review.eligible(snapshot.copy(checkedAt = time.plusSeconds(301)), "office"))
-        assertFalse(review.eligible(snapshot, "living_room"))
-        assertFalse(review.copy(accepted = false).eligible(snapshot, "office"))
-        assertFalse(review.copy(lastRoom = null).eligible(snapshot, "office"))
-        assertFalse(review.eligible(snapshot.copy(errors = listOf("key rejected")), "office"))
-        assertFalse(review.eligible(snapshot.copy(hosts = listOf(hub, hub.copy(role = Role.WINDOWS))), "office"))
-        for (value in listOf(null, 5.1, Double.NaN, -1.0)) {
-            val changed = hub.plugs + ("office" to hub.plugs.getValue("office").copy(watts = value))
-            assertFalse(review.eligible(snapshot.copy(hosts = listOf(hub.copy(plugs = changed))), "office"))
+    @Test fun turningOffNeedsAnIdleOutletAndNoSignOfThePc() {
+        val able = hub.copy(actions = hub.actions + cuts)
+        val snapshot = Snapshot(listOf(able), checkedAt = time)
+        assertNull(snapshot.cutHold("office"))
+        assertEquals(Hold.OFF, snapshot.cutHold("living_room"))
+        assertEquals(Hold.INDIRECT, Snapshot(listOf(hub)).cutHold("office"))
+        assertEquals(Hold.SERVICE, snapshot.copy(errors = listOf("key rejected")).cutHold("office"))
+        assertEquals(Hold.RUNNING, snapshot.copy(hosts = listOf(able, able.copy(role = Role.WINDOWS))).cutHold("office"))
+        for ((value, hold) in listOf(null to Hold.UNREAD, 5.1 to Hold.LOADED, Double.NaN to Hold.UNREAD, -1.0 to Hold.UNREAD)) {
+            val changed = able.plugs + ("office" to able.plugs.getValue("office").copy(watts = value))
+            assertEquals(hold, snapshot.copy(hosts = listOf(able.copy(plugs = changed))).cutHold("office"))
         }
     }
 

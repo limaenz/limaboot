@@ -15,7 +15,7 @@ internal enum class Milestone(val label: String) {
     ORDERED("limaboot placed behind player"), BURIED("DeX home left behind player"),
     RETURNED("Back in limaboot"), RESUME("Resume requested"), END("Session ended"),
     SHUTDOWN("Shutdown accepted"), UNKNOWN("Shutdown unconfirmed"),
-    SWITCH("Switch accepted"), RESTART("Outlet restart confirmed"), OFF("Outlets verified off"),
+    SWITCH("Switch accepted"), RESTART("Outlet restart confirmed"), CUT("Outlet turn-off confirmed"), OFF("Outlet verified off"),
     POWER("Power on requested"), ON("Power on verified"), WINDOWS("Windows responded"), FEDORA("Fedora responded"),
     READING("Outlet reading with no PC")
 }

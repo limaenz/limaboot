@@ -87,7 +87,7 @@ internal fun Pairing(panel: Panel) {
     when {
         panel.ids.isNotEmpty() -> {
             Text("Office and living room linked")
-            TextButton({ confirm = true }) { Text("Unlink outlets") }
+            LinkButton("Unlink outlets") { confirm = true }
         }
         panel.linked -> {
             if (choices.isEmpty()) {
@@ -110,7 +110,7 @@ internal fun Pairing(panel: Panel) {
                     panel.reloadLink()
                 } }, enabled = validRooms(selected) && !busy) { Text("Link outlets") }
             }
-            TextButton({ confirm = true }, enabled = !busy) { Text("Forget account") }
+            LinkButton("Forget account", !busy) { confirm = true }
         }
         Build.VERSION.SDK_INT < 29 -> Text("Outlet pairing requires Android 10 or later.")
         qr == null -> {
@@ -140,11 +140,11 @@ internal fun Pairing(panel: Panel) {
                 ticket = ""
                 panel.reloadLink()
             } }, enabled = !busy) { Text("Finish pairing") }
-            TextButton({ qr = null; ticket = "" }, enabled = !busy) { Text("Cancel") }
+            LinkButton("Cancel", !busy) { qr = null; ticket = "" }
         }
     }
     if (busy) LinearProgressIndicator()
-    if (error.isNotEmpty()) Text(error)
+    if (error.isNotEmpty()) Note(error, Tone.ATTENTION)
     if (confirm) AlertDialog(onDismissRequest = { confirm = false },
         title = { Text("Forget outlets?") },
         text = { Text("This clears the link on this phone. Revoke the login in Smart Life to end access at Tuya.") },

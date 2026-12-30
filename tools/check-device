@@ -32,6 +32,7 @@ trap cleanup EXIT
 installed+=(br.dev.estacao.qa)
 "${device[@]}" install --no-incremental -t app/build/outputs/apk/androidTest/qa/app-qa-androidTest.apk
 installed=(br.dev.estacao.qa.test br.dev.estacao.qa)
-result=$("${device[@]}" shell am instrument -w br.dev.estacao.qa.test/androidx.test.runner.AndroidJUnitRunner)
+# One stuck screen must fail by itself instead of holding the whole run.
+result=$("${device[@]}" shell am instrument -w -e timeout_msec 20000 br.dev.estacao.qa.test/androidx.test.runner.AndroidJUnitRunner)
 printf '%s\n' "$result"
 grep -Eq '^OK \([1-9][0-9]* tests\)' <<< "$result"

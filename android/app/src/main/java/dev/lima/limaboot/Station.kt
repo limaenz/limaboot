@@ -7,18 +7,19 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
-
-fun useColumns(width: Float, height: Float) = width >= 580f && width > height
 
 enum class Role(val id: String, val title: String) {
     WINDOWS("windows", "Windows 11"), FEDORA("fedora", "Fedora"), PLUGS("plugs", "Smart plugs")
@@ -73,7 +74,7 @@ data class Host(
     val challenge: String? = null,
     val needsUpdate: Boolean = false,
     val direct: Boolean = false,
-    val restartDeferred: Boolean = false
+    val hold: Hold? = null
 )
 
 // This provisional threshold has not been calibrated. A sleeping PC can fit it,
@@ -81,38 +82,12 @@ data class Host(
 internal const val RESTING_WATTS = 5.0
 internal fun Double?.resting() = this != null && this in 0.0..RESTING_WATTS
 
-data class ShutdownReview(val system: Role, val lastRoom: String?, val accepted: Boolean,
-    val requestedAt: Instant = Instant.now(), val loaded: Boolean = false) {
-    fun retain(status: Snapshot, previouslyOffline: Boolean): Boolean {
-        if (expired(status.checkedAt) || status.conflict) return false
-        if (status.pc != null && (previouslyOffline || status.pc.role != system)) return false
-        if (!loaded) return true
-        val hub = status.hub ?: return false
-        return hub.direct && hub.plugs.keys == rooms.toSet() && rooms.all {
-            hub.plugs[it]?.relay == if (roomTitle(it) == lastRoom) "on" else "off"
-        }
-    }
+data class ShutdownReview(val system: Role, val accepted: Boolean, val requestedAt: Instant = Instant.now()) {
+    /** Ends when the PC comes back, looks off or takes too long. The outlets explain themselves after that. */
+    fun retain(status: Snapshot, previouslyOffline: Boolean, off: Boolean) = !expired(status.checkedAt) &&
+        !status.conflict && !off && (status.pc == null || (!previouslyOffline && status.pc.role == system))
 
     fun expired(now: Instant) = now.isBefore(requestedAt) || now.isAfter(requestedAt.plusSeconds(300))
-
-    fun eligible(status: Snapshot, room: String): Boolean {
-        val elapsed = java.time.Duration.between(requestedAt, status.checkedAt).seconds
-        if (!loaded || expired(status.checkedAt) || elapsed !in 30L..300L) return false
-        if (!accepted || status.pc != null || status.conflict || status.errors.isNotEmpty()) return false
-        if (room !in rooms || lastRoom != roomTitle(room)) return false
-        val hub = status.hub?.takeIf { it.direct } ?: return false
-        if (hub.plugs.keys != rooms.toSet()) return false
-        val plug = hub.plugs[room] ?: return false
-        return plug.relay == "on" && plug.watts.resting() &&
-            hub.plugs[rooms.single { it != room }]?.relay == "off"
-    }
-
-    fun guidance(status: Snapshot): String = when {
-        status.pc != null || status.conflict -> "A computer is still responding. Leave the plug on."
-        !accepted -> "The request was not confirmed. Leave the plug on and check the computer."
-        !loaded -> "Offline does not mean off. Leave power connected. No verified outlet baseline."
-        else -> "Offline does not mean off. Verify a full shutdown before disconnecting power."
-    }
 }
 
 data class Snapshot(val hosts: List<Host> = emptyList(), val errors: List<String> = emptyList(),
@@ -122,26 +97,12 @@ data class Snapshot(val hosts: List<Host> = emptyList(), val errors: List<String
     val conflict = computers.size > 1
     val hub = hosts.singleOrNull { it.role == Role.PLUGS }
     val telemetry = hub ?: pc?.takeIf { it.plugs.isNotEmpty() }
-    fun shutdownReview(accepted: Boolean): ShutdownReview? {
-        val computer = pc ?: return null
-        val relays = telemetry?.plugs.orEmpty()
-        val room = if (relays.keys == setOf("office", "living_room")) {
-            when (relays["office"]?.relay to relays["living_room"]?.relay) {
-                "on" to "off" -> "Office"
-                "off" to "on" -> "Living room"
-                else -> null
-            }
-        } else null
-        val loaded = hub?.direct == true && rooms.any {
-            roomTitle(it) == room && relays[it]?.watts?.let { watts -> watts.isFinite() && watts > 10.0 } == true
-        }
-        return ShutdownReview(computer.role, room, accepted, checkedAt, loaded)
-    }
+    fun shutdownReview(accepted: Boolean) = pc?.let { ShutdownReview(it.role, accepted, checkedAt) }
 
     fun verifiedTarget(original: Host, action: String, room: String): Host? {
         val target = when (action) {
-            "power_on" -> hub?.takeIf { canStart && room in it.plugs }
-            "restart" -> hub?.takeIf { restartRoom == room && Snapshot(listOf(original)).restartRoom == room }
+            "power_on" -> hub?.takeIf { canTurnOn(room) }
+            in cuts -> hub?.takeIf { cutHold(room) == null && Snapshot(listOf(original)).cutHold(room) == null }
             "switch", "shutdown" -> pc
             else -> null
         }
@@ -157,11 +118,6 @@ data class Snapshot(val hosts: List<Host> = emptyList(), val errors: List<String
     /** The only powered room, without judging how much it draws. */
     val poweredRoom = hub?.takeIf { it.direct && it.plugs.keys == rooms.toSet() }?.plugs?.let { plugs ->
         rooms.singleOrNull { plugs[it]?.relay == "on" }?.takeIf { on -> rooms.all { it == on || plugs[it]?.relay == "off" } }
-    }
-
-    /** Any responding PC vetoes a restart. The meter must report a resting load. */
-    val restartRoom = poweredRoom?.takeIf {
-        computers.isEmpty() && errors.isEmpty() && "restart" in hub!!.actions && hub.plugs[it]?.watts.resting()
     }
 }
 
@@ -184,6 +140,8 @@ fun parseHost(role: Role, raw: JSONObject): Host {
 }
 
 object Station {
+    private const val HOST_LIMIT = 9_000L
+    private const val OUTLET_LIMIT = 15_000L
     private val client = OkHttpClient.Builder().followRedirects(false).retryOnConnectionFailure(false)
         .connectTimeout(2, TimeUnit.SECONDS).callTimeout(4, TimeUnit.SECONDS).build()
 
@@ -231,17 +189,25 @@ object Station {
         }.getOrDefault(false)
     }
 
+    private val detached = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /** A blocked name lookup ignores cancellation. Stop waiting for it instead of waiting with it. Reads only. */
+    internal suspend fun <T> bounded(limit: Long, block: () -> T): Result<T> {
+        val work = detached.async { runCatching(block) }
+        return withTimeoutOrNull(limit) { work.await() } ?: Result.failure(IOException("No answer in time"))
+    }
+
     internal suspend fun read(config: Map<Role, Access>, direct: (() -> Host)? = null,
                               probeStream: Boolean = false,
                               onHost: (Host) -> Unit = {}): Snapshot = coroutineScope {
-        val outlets = direct?.let { async(Dispatchers.IO) { runCatching(it) } }
+        val outlets = direct?.let { async { bounded(OUTLET_LIMIT, it) } }
         val pending = config.filter { (role, value) -> value.url.isNotEmpty() && (role != Role.PLUGS || direct == null) }.mapValues { (role, access) ->
             async {
-                val result = withContext(Dispatchers.IO) { runCatching {
+                val result = bounded(HOST_LIMIT) {
                     val host = parseHost(role, request(access))
                     if (role == Role.WINDOWS && probeStream) host.copy(streamPort = reachesStream(access))
                     else host
-                } }
+                }
                 if (role != Role.PLUGS) result.onSuccess(onHost)
                 result
             }
@@ -260,7 +226,7 @@ object Station {
             }
             if (reason == "unreachable" && role != Role.PLUGS) null else role.title + " · " + reason
         }
-        val warnings = if (cloud?.isFailure == true) listOf("Outlets unavailable") else emptyList()
+        val warnings = if (cloud?.isFailure == true) listOf(OUTLETS_DOWN) else emptyList()
         Snapshot(hosts, errors + warnings + hosts.filter { it.needsUpdate }.map { it.role.title + " · Update service for controls" })
     }
 
@@ -284,21 +250,6 @@ internal fun Snapshot.sessionShutdown(instance: String?, role: Role = Role.WINDO
         errors.isEmpty() && !it.direct && it.challenge != null && "shutdown" in it.actions
 }
 
-internal const val NO_SERVICE = "integration unavailable"
+internal const val NO_SERVICE = "service not answering"
 
-internal enum class StartRoute { DESKTOP, SWITCH, OUTLET, RESTART, WAIT, BLOCKED }
-
-internal fun Snapshot.startRoute(): StartRoute = when {
-    conflict -> StartRoute.BLOCKED
-    pc?.role == Role.WINDOWS -> StartRoute.DESKTOP
-    pc?.role == Role.FEDORA && "switch" in pc.actions -> StartRoute.SWITCH
-    pc != null -> StartRoute.BLOCKED
-    canStart && hub?.plugs?.keys == rooms.toSet() -> StartRoute.OUTLET
-    restartRoom != null -> StartRoute.RESTART
-    errors.isEmpty() -> StartRoute.WAIT
-    else -> StartRoute.BLOCKED
-}
-
-internal fun Snapshot.confirmedPowerOn(room: String) =
-    !conflict && room in rooms && hub?.direct == true && hub.plugs.keys == rooms.toSet() &&
-        rooms.all { hub.plugs[it]?.relay == if (it == room) "on" else "off" }
+internal const val OUTLETS_DOWN = "Outlets unavailable"
