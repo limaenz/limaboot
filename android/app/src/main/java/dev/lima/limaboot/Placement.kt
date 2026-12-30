@@ -15,7 +15,8 @@ internal fun Context.canFillDisplay() =
 internal data class PlayerWindow(val task: Int, val fullscreen: Boolean, val buried: Boolean = false)
 
 private val taskLine = Regex("""\* Task\{\S+ #(\d+) type=(home|standard)(?: A=\d+:(\S+))?.*? mode=(\S+)""")
-private val playerLine = Regex(""" ${Regex.escape(NIGHTJAR_PACKAGE)}/com\.limelight\.Game t(\d+)""")
+// A player that is closing stays listed for a moment with an extra flag after its task number.
+private val playerLine = Regex(""" ${Regex.escape(NIGHTJAR_PACKAGE)}/com\.limelight\.Game t(\d+)\}""")
 
 // The -p option of this command would wait for the player to answer, which takes seconds while it connects.
 private val readTasks = listOf("activity", "activities")
@@ -57,34 +58,50 @@ internal suspend fun fillOwnDisplay(task: Int, windowed: () -> Boolean, shell: (
     }
 }
 
-/** Waits for the player and moves it out of its window. Returns it once it fills the display. */
-internal suspend fun fillDisplay(display: Int, own: Int, shell: (List<String>) -> String,
+internal const val LAUNCH_READS = 100
+internal const val RETURN_READS = 30
+
+/**
+ * Waits for the player and moves it out of its window. The result is the last window seen, still windowed
+ * if DeX refused the move, or null when no player opened or it closed again.
+ */
+internal suspend fun fillDisplay(display: Int, own: Int, reads: Int, shell: (List<String>) -> String,
                                  pause: suspend (Long) -> Unit): PlayerWindow? {
     var moves = 0
     var wait = 0
-    repeat(100) {
+    var last: PlayerWindow? = null
+    var missing = 0
+    repeat(reads) {
         pause(300)
-        val player = playerWindow(shell(readTasks), display, own) ?: return@repeat
+        val player = playerWindow(shell(readTasks), display, own)
+        if (player == null) {
+            if (last != null && ++missing == 5) return null
+            return@repeat
+        }
+        missing = 0
+        last = player
         if (player.fullscreen) return player
         // A repeated request puts the DeX home screen in front of limaboot, so allow each one time to work.
         if (wait-- > 0) return@repeat
-        if (moves++ == 3) return null
+        if (moves++ == 3) return player
         shell(leaveDesk(player.task))
         wait = 8
     }
-    return null
+    return last
 }
 
-/** The home screen can also come forward shortly after the player fills the display. */
-internal suspend fun buriesReturn(display: Int, own: Int, shell: (List<String>) -> String,
-                                  pause: suspend (Long) -> Unit): Boolean {
+internal enum class Settled { STEADY, BURIED, CHANGED }
+
+/** The home screen can come forward shortly after the player fills the display, or the player can reopen. */
+internal suspend fun settle(display: Int, own: Int, shell: (List<String>) -> String,
+                            pause: suspend (Long) -> Unit): Settled {
     repeat(6) {
         val player = playerWindow(shell(readTasks), display, own)
-        if (player?.fullscreen != true) return false
-        if (player.buried) return true
+        if (player?.fullscreen != true) return Settled.CHANGED
+        if (player.buried) return Settled.BURIED
         pause(800)
     }
-    return false
+    return Settled.STEADY
 }
 
 /**

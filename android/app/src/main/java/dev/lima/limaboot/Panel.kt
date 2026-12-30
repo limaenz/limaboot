@@ -401,9 +401,10 @@ internal class Panel(application: Application) : AndroidViewModel(application), 
                         val result = read(probeStream = checkingStream, pcOnly = checkingStream)
                         state = result
                         val pc = result.pc
-                        if (pc?.role == Role.WINDOWS && !responded) {
+                        // Right after a switch the previous system still answers for a moment.
+                        if (pc != null && !responded && (goal == null || pc.role == goal)) {
                             responded = true
-                            note(Milestone.WINDOWS)
+                            note(if (pc.role == Role.WINDOWS) Milestone.WINDOWS else Milestone.FEDORA)
                         }
                         if (pc != null && (goal == null || pc.role == goal) && (!playRequested || result.readyForDesktop())) {
                             notice = ""

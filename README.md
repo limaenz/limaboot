@@ -14,7 +14,7 @@ The OLED dashboard stacks controls in portrait and separates system actions and 
 
 ## DeX and maintenance
 
-Open limaboot on the external display and choose **Start gaming**. Use either orientation. The monitor icon opens **Display and controls**. Controllers can connect later. If a title bar remains, select the full-screen icon at the top right of the window. limaboot keeps that choice when you return from Nightjar. **Activity** in the display menu or in Connections lists recent sessions, power steps and outlet readings. With a paired PC name, an available Windows service and a verified Rubylight response, limaboot requests a full-screen Desktop session on that display. After leaving the stream, **Resume Desktop** checks the original Windows session again. Switching from Fedora and powering on still require confirmation. See [DeX field tests](docs/dex-platform.md), [Samsung DeX setup](docs/dex.md) and [gaming and updates](docs/gaming.md) for operating limits.
+Open limaboot on the external display and choose **Start gaming**. Use either orientation. The monitor icon opens **Display and controls**. Controllers can connect later. limaboot and the Nightjar player open in full screen after a [one-time setup](docs/dex.md#display-and-interaction). If a title bar remains, select the full-screen icon at the top right of the window. **Activity** in the display menu or in Connections lists recent sessions, power steps and outlet readings. With a paired PC name, an available Windows service and a verified Rubylight response, limaboot requests a full-screen Desktop session on that display. After leaving the stream, **Resume Desktop** checks the original Windows session again. Switching from Fedora and powering on still require confirmation. See [DeX field tests](docs/dex-platform.md), [Samsung DeX setup](docs/dex.md) and [gaming and updates](docs/gaming.md) for operating limits.
 
 For the standalone Android release of Nightjar, choose **Connections → Enable automatic Nightjar updates**. Android may ask you to approve limaboot as an installation source and confirm the first update. See [update behavior and permissions](docs/gaming.md#updates).
 
@@ -53,7 +53,7 @@ The first command uses simulated power operations. When PowerShell 7 is on PATH,
 
 ## Project status
 
-Experimental version 0.22.2. See the [console roadmap](docs/roadmap.md). Automated tests cover simulated power transitions. An owner-operated session completed startup, streaming, safe shutdown, an outlet restart and an OS switch. A full-screen stream with this version remains a field check.
+Experimental version 0.22.3. See the [console roadmap](docs/roadmap.md). Automated tests cover simulated power transitions. An owner-operated session completed startup, streaming, safe shutdown, an outlet restart and an OS switch. A full-screen stream with this version remains a field check.
 
 ## Contributing
 

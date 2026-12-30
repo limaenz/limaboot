@@ -1,10 +1,17 @@
 package dev.lima.limaboot
 
+import android.content.pm.ApplicationInfo
 import org.junit.Assert.*
 import org.junit.Test
 import java.time.Instant
 
 class ConsoleSessionTest {
+    @Test fun onlyThePausedFlagMeansThatAPhoneModeHoldsNightjar() {
+        assertTrue(suspended(ApplicationInfo.FLAG_SUSPENDED or ApplicationInfo.FLAG_INSTALLED))
+        assertFalse(suspended(ApplicationInfo.FLAG_INSTALLED))
+        assertFalse(suspended(0))
+    }
+
     @Test fun cancelAndReplacementInvalidateOldResultsEvenOnSameScreen() {
         val session = ConsoleSession()
         assertNull(session.begin(0))

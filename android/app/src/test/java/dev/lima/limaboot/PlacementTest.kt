@@ -24,6 +24,7 @@ class PlacementTest {
         assertNull(playerWindow(dump, 2, 9))
         assertNull(playerWindow(dump, 0, 9))
         assertNull(playerWindow("", 27, 9))
+        assertNull(playerWindow(screen(27, task(41, "fullscreen", game).replace("t41}", "t41 f}")), 27, 9))
     }
 
     @Test fun ignoresOtherAppsAndTasksWithoutAKnownMode() {
@@ -44,7 +45,7 @@ class PlacementTest {
         }
     }
 
-    private fun fill(shell: Shell) = runBlocking { fillDisplay(27, 9, shell) {} != null }
+    private fun fill(shell: Shell) = runBlocking { fillDisplay(27, 9, LAUNCH_READS, shell) {}?.fullscreen == true }
     private val small = screen(27, task(41, "freeform", game))
     private val full = screen(27, task(41, "fullscreen", game))
 
@@ -93,13 +94,26 @@ class PlacementTest {
     @Test fun watchesForALateHomeScreenOnlyWhileThePlayerIsOpen() = runBlocking {
         val player = task(41, "fullscreen", game)
         val clear = screen(27, player, own, home)
-        assertTrue(buriesReturn(27, 9, Shell(clear, clear, screen(27, player, home, own))) {})
+        assertEquals(Settled.BURIED, settle(27, 9, Shell(clear, clear, screen(27, player, home, own))) {})
         val steady = Shell(clear)
-        assertFalse(buriesReturn(27, 9, steady) {})
+        assertEquals(Settled.STEADY, settle(27, 9, steady) {})
         assertEquals(6, steady.reads)
         val closed = Shell(clear, screen(27, home, own))
-        assertFalse(buriesReturn(27, 9, closed) {})
+        assertEquals(Settled.CHANGED, settle(27, 9, closed) {})
         assertEquals(2, closed.reads)
+    }
+
+    @Test fun aReopenedPlayerIsFilledAgainAndAClosedOneIsNotAwaited() = runBlocking {
+        // Nightjar closes the player and opens another task when it reconnects.
+        val again = screen(27, task(52, "freeform", game), own, home)
+        assertEquals(Settled.CHANGED, settle(27, 9, Shell(again)) {})
+        val reopened = Shell(null, again, screen(27, task(52, "fullscreen", game), own, home))
+        assertEquals(PlayerWindow(52, true), fillDisplay(27, 9, RETURN_READS, reopened) {})
+        assertEquals("52", reopened.moves.single().last())
+        val closed = Shell(small, null)
+        assertNull(fillDisplay(27, 9, LAUNCH_READS, closed) {})
+        assertEquals(6, closed.reads)
+        assertEquals(PlayerWindow(41, false), fillDisplay(27, 9, LAUNCH_READS, Shell(small)) {})
     }
 
     @Test fun putsThePlayerBackInFrontEvenAfterAFailure() = runBlocking {
