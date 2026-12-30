@@ -1,19 +1,20 @@
 plugins {
-    id("com.android.application") version "8.13.2"
-    id("org.jetbrains.kotlin.android") version "2.5.0"
+    id("com.android.application") version "9.5.3"
     id("org.jetbrains.kotlin.plugin.compose") version "2.5.0"
 }
 
 android {
     namespace = "dev.lima.limaboot"
-    compileSdk = 36
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
     defaultConfig {
         applicationId = "br.dev.estacao"
         minSdk = 26
         targetSdk = 36
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 29
-        versionName = "0.22.3"
+        versionCode = 30
+        versionName = "0.22.4"
     }
     testBuildType = "qa"
     buildTypes {
@@ -37,18 +38,18 @@ android {
 kotlin { jvmToolchain(17) }
 
 dependencies {
-    implementation(platform("androidx.compose:compose-bom:2025.10.01"))
+    implementation(platform("androidx.compose:compose-bom:2026.12.00"))
     implementation("androidx.compose.material3:material3")
-    implementation("androidx.activity:activity-compose:1.11.0")
-    implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.9.4")
+    implementation("androidx.activity:activity-compose:1.13.1")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.11.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     implementation("com.google.zxing:core:3.6.0")
-    implementation("com.squareup.okhttp3:okhttp:4.12.0")
-    androidTestImplementation(platform("androidx.compose:compose-bom:2025.10.01"))
+    implementation("com.squareup.okhttp3:okhttp:5.5.1")
+    androidTestImplementation(platform("androidx.compose:compose-bom:2026.12.00"))
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
     androidTestImplementation("androidx.test:runner:1.7.0")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.7.0")
     add("qaImplementation", "androidx.compose.ui:ui-test-manifest")
     testImplementation("junit:junit:4.13.2")
-    testImplementation("org.json:json:20250517")
+    testImplementation("org.json:json:20261213")
 }

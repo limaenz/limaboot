@@ -1,6 +1,6 @@
 # Quality gates
 
-Run from the repository root with JDK 17, Python 3.10+, Android SDK 36, platform tools and ANDROID_HOME set. Test artifacts remain local. Record commit, build, device, time, result and observed failure for every hardware pass. Use Pass, Fail, Blocked or Pending. A successful build never closes a pending hardware gate.
+Run from the repository root with JDK 17, Python 3.10+, Android SDK Platform 37.1, platform tools and ANDROID_HOME set. Test artifacts remain local. Record commit, build, device, time, result and observed failure for every hardware pass. Use Pass, Fail, Blocked or Pending. A successful build never closes a pending hardware gate.
 
 ## Automated
 
@@ -78,6 +78,14 @@ The release updated 0.20.0 (24) to 0.21.0 (25) in place with the same certificat
 No power command, switch or player launch was sent. The live activity report, the Nightjar window during a stream and the 5 W ceiling still need the owner-operated session.
 
 Kotlin 2.5.0, coroutines 1.11.0 and ZXing 3.6.0 are in use. OkHttp 5 requires compileSdk 37, and Compose BOM 2026.12.00 requires Android Gradle plugin 9.1. Both wait for a separate toolchain migration.
+
+### 0.22.4
+
+The host gate passed 87 JVM tests, the Python agent and placement suites and the PowerShell checks. Lint dropped from 11 to 3 advisories, with no errors. The unsigned release measured 1,544,229 bytes. The 22 instrumented tests passed on the S25 FE.
+
+This version only changes the toolchain and libraries: Gradle 9.9.4, Android Gradle plugin 9.5.3, compile SDK 37.1, OkHttp 5.5.1, Compose BOM 2026.12.00, Activity 1.13.1 and Lifecycle 2.11.1. The local HTTP 503 fixture still received one protected command POST with OkHttp 5. The signed, optimized build read the Fedora service and both outlets on the phone. No power command was sent.
+
+JVM tests now run on the QA variant, because Android Gradle plugin 9 creates them only for the tested build type.
 
 ### 0.22.3
 
@@ -170,7 +178,7 @@ Use the reviewed build after device QA. Record the build, date, room, display mo
 | Record when Windows responds and when Rubylight becomes ready. | Windows 52 seconds after power on, once. From Fedora on 0.22.1: Windows 64 seconds after the switch, Rubylight 20 seconds later |
 | Check whether Windows signed in automatically. | Pending · yes or no |
 | Start gaming on DeX and play for 15 minutes. Check fullscreen edges, audio, input and stalls. | Full screen on 0.22.1, about 4 seconds after opening. A 15-minute session is pending |
-| Exit the player to limaboot without shutting down. | Failed on 0.22.1 · DeX home screen instead of limaboot. Repeat on 0.22.3 |
+| Exit the player to limaboot without shutting down. | Failed on 0.22.1 · DeX home screen instead of limaboot. Repeat on 0.22.4 |
 | Resume the same desktop with the controller. | Pending · time and focus |
 | Return and confirm Stop gaming. Verify normal OS shutdown with the outlet still on. | Done by 18:13 · 0.0 W, outlet on |
 | Physically verify shutdown again. Repeat the same timed watt readings. | Pending · times and watts |

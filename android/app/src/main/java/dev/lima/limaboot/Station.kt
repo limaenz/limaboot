@@ -195,7 +195,7 @@ object Station {
         if (body != null) request.post(body.toString().toRequestBody("application/json".toMediaType()))
         client.newCall(request.build()).execute().use {
             if (!it.isSuccessful) throw IOException("HTTP " + it.code)
-            return JSONObject(it.body!!.string())
+            return JSONObject(it.body.string())
         }
     }
 
