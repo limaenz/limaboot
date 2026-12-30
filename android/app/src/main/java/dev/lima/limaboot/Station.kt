@@ -255,7 +255,7 @@ object Station {
             val error = result.exceptionOrNull() ?: return@mapNotNull null
             val reason = when (error.message) {
                 "HTTP 401" -> "key rejected"
-                "HTTP 502" -> "integration unavailable"
+                "HTTP 502" -> NO_SERVICE
                 else -> if (error is IOException) "unreachable" else "invalid response"
             }
             if (reason == "unreachable" && role != Role.PLUGS) null else role.title + " · " + reason
@@ -283,6 +283,8 @@ internal fun Snapshot.sessionShutdown(instance: String?, role: Role = Role.WINDO
     role != Role.PLUGS && it.role == role && !instance.isNullOrBlank() && it.instance == instance &&
         errors.isEmpty() && !it.direct && it.challenge != null && "shutdown" in it.actions
 }
+
+internal const val NO_SERVICE = "integration unavailable"
 
 internal enum class StartRoute { DESKTOP, SWITCH, OUTLET, RESTART, WAIT, BLOCKED }
 
